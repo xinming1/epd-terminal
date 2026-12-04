@@ -1,0 +1,12 @@
+[
+  {"word": "serendipity", "phonetic": "/ˌsɛrənˈdɪpɪti/", "pos": "noun", "meaning_zh": "意外发现珍宝的运气", "meaning_en": "the occurrence of events by chance in a happy way", "example_en": "A fortunate stroke of serendipity.", "example_zh": "机缘巧合带来的好运。"},
+  {"word": "ephemeral", "phonetic": "/ɪˈfemərəl/", "pos": "adj", "meaning_zh": "短暂的；转瞬即逝的", "meaning_en": "lasting for a very short time", "example_en": "Fame is ephemeral.", "example_zh": "名声是短暂的。"},
+  {"word": "resilient", "phonetic": "/rɪˈzɪliənt/", "pos": "adj", "meaning_zh": "有韧性的；能迅速恢复的", "meaning_en": "able to recover quickly", "example_en": "She is resilient in the face of setbacks.", "example_zh": "她在挫折面前很有韧性。"},
+  {"word": "meticulous", "phonetic": "/məˈtɪkjələs/", "pos": "adj", "meaning_zh": "一丝不苟的", "meaning_en": "showing great attention to detail", "example_en": "He is meticulous about details.", "example_zh": "他对细节一丝不苟。"},
+  {"word": "ubiquitous", "phonetic": "/juːˈbɪkwɪtəs/", "pos": "adj", "meaning_zh": "无处不在的", "meaning_en": "present everywhere", "example_en": "Smartphones are ubiquitous.", "example_zh": "智能手机无处不在。"},
+  {"word": "pragmatic", "phonetic": "/præɡˈmætɪk/", "pos": "adj", "meaning_zh": "务实的；实用的", "meaning_en": "dealing with things sensibly", "example_en": "Take a pragmatic approach.", "example_zh": "采取务实的态度。"},
+  {"word": "eloquent", "phonetic": "/ˈeləkwənt/", "pos": "adj", "meaning_zh": "雄辩的；有说服力的", "meaning_en": "fluent and persuasive in speaking", "example_en": "She gave an eloquent speech.", "example_zh": "她发表了雄辩的演讲。"},
+  {"word": "ambiguous", "phonetic": "/æmˈbɪɡjuəs/", "pos": "adj", "meaning_zh": "模棱两可的", "meaning_en": "open to more than one interpretation", "example_en": "The wording is ambiguous.", "example_zh": "措辞模棱两可。"},
+  {"word": "coherent", "phonetic": "/koʊˈhɪrənt/", "pos": "adj", "meaning_zh": "连贯的；条理清晰的", "meaning_en": "logical and consistent", "example_en": "A coherent argument.", "example_zh": "条理清晰的论证。"},
+  {"word": "tenacious", "phonetic": "/təˈneɪʃəs/", "pos": "adj", "meaning_zh": "顽强的；坚持不懈的", "meaning_en": "holding firmly to something", "example_en": "A tenacious grip on the lead.", "example_zh": "牢牢保持领先。"}
+]

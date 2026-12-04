@@ -1,0 +1,11 @@
+# 构建上下文排除项（减少 Docker 镜像体积，避免泄密）
+.git
+.gitignore
+.env
+.env.example
+data
+dist
+*.exe
+epd-server
+docker-compose.yml
+scripts/enrich_cet4/cache

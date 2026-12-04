@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>每日单词 · 三色墨水屏界面稿</title>
+<style>
+  :root {
+    --ink: #111111;
+    --red: #C00000;
+    --paper: #f3efe4;
+    --panel: #fffdf8;
+    --muted: #4b4b4b;
+    --page: #e6e0d4;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: "Iowan Old Style", "Palatino Linotype", "Songti SC", "SimSun", serif;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  button, input, select { font-family: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  .page { max-width: 1040px; margin: 0 auto; padding: 28px 24px 64px; }
+  h1 { font-size: 28px; font-weight: 500; margin: 0 0 6px; letter-spacing: 0.01em; }
+  .lead { margin: 0 0 22px; color: var(--muted); font-size: 15px; }
+
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--ink); margin-bottom: 22px; }
+  .tabs button {
+    background: transparent; border: 0; border-bottom: 2px solid transparent;
+    padding: 8px 14px 10px; margin-bottom: -1px; font-size: 15px;
+  }
+  .tabs button.on { border-bottom-color: var(--red); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; }
+  .toolbar button, .ghost {
+    background: var(--panel); border: 1px solid var(--ink); padding: 4px 10px; font-size: 14px;
+  }
+  .toolbar button.on { background: var(--ink); color: var(--paper); }
+  .note { color: var(--muted); font-size: 13px; }
+
+  .stage { display: flex; justify-content: center; }
+  .scaler { position: relative; overflow: hidden; }
+  .bezel { background: #1c1c1c; padding: 10px; }
+  .screen {
+    position: relative; background: var(--paper); color: var(--ink); overflow: hidden;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+  }
+  .screen * { letter-spacing: 0; }
+
+  .top {
+    position: absolute; left: 0; right: 0; top: 0; height: 40px;
+    display: flex; align-items: center; padding: 0 32px;
+    font-size: 16px; line-height: 16px;
+  }
+  .top .weather { margin-left: 24px; }
+  .top .right { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+  .top .clock {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 16px; letter-spacing: 1px;
+  }
+  .top .off { color: var(--red); font-size: 16px; display: inline-flex; align-items: center; gap: 4px; }
+  .top .off svg { display: block; }
+  .hair { position: absolute; left: 0; right: 0; height: 1px; background: var(--ink); }
+
+  .wordcol {
+    position: absolute; left: 340px; right: 0; top: 0; bottom: var(--foot, 64px);
+    display: flex; flex-direction: column; padding: 0 16px;
+    border-left: 1px solid var(--ink);
+  }
+  .wordcol.full, .jrail.full { bottom: 0; }
+  .wcard {
+    position: relative;
+    flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center;
+    text-align: center; padding: 8px 4px; min-height: 0;
+  }
+  .wcard + .wcard::before {
+    content: "";
+    position: absolute; left: 50%; top: 0;
+    width: 48px; height: 1px;
+    background: var(--ink);
+    transform: translateX(-50%);
+  }
+  .word {
+    font-family: Arial, "Helvetica Neue", "Segoe UI", sans-serif;
+    font-weight: 700; font-size: 36px; line-height: 1; color: var(--ink);
+    display: inline-block; max-width: 100%;
+  }
+  .word.empty { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; font-weight: 400; font-size: 16px; }
+  .redline { height: 2px; background: var(--red); margin: 6px auto 0; }
+  .wcard .phon, .wcard .mean, .wcard .en, .wcard .zh {
+    width: 100%; margin-top: 6px; font-size: 14px; line-height: 18px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .jrail {
+    position: absolute; left: 0; top: 0; bottom: var(--foot, 64px); width: 340px;
+    padding: 8px 10px 6px;
+    display: flex; flex-direction: column;
+  }
+  .jhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+  .when { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .jdate .big { font-size: 24px; font-weight: 700; line-height: 1.1; }
+  .jdate .sub { margin-top: 2px; font-size: 12px; line-height: 16px; }
+  .when .clock {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 16px; letter-spacing: 1px; color: var(--ink); font-weight: 400;
+  }
+  .when .off {
+    color: var(--red); font-size: 13px; font-weight: 400;
+    display: inline-flex; align-items: center; gap: 3px;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  .wxline { display: flex; align-items: center; justify-content: flex-end; gap: 4px; font-size: 12px; line-height: 16px; flex: 0 0 auto; }
+  .jcount { margin: 4px 0; font-size: 13px; }
+  .jcount b { color: var(--red); font-weight: 700; }
+  .jgrid { flex: 1; display: grid; grid-template-columns: repeat(7, 1fr); align-content: stretch; }
+  .jgrid .hd {
+    text-align: center; font-size: 12px; line-height: 18px;
+    background: var(--ink); color: var(--paper);
+  }
+  .jgrid .hd.wk { background: var(--red); }
+  .cell { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
+  .cell b { font-size: 14px; line-height: 16px; font-weight: 700; }
+  .cell small { font-size: 10px; line-height: 12px; }
+  .cell.wk b, .cell.term small { color: var(--red); }
+  .cell.today { outline: 2px solid var(--red); outline-offset: -2px; }
+  .ex-en { line-height: 18px; }
+  .hit { color: var(--red); font-weight: 700; }
+
+  .foot {
+    position: absolute; left: 0; right: 0; bottom: 0; height: var(--foot, 64px);
+    display: flex; align-items: center; gap: 16px; padding: 0 16px 0 20px;
+  }
+  .foot .saying {
+    flex: 1; min-width: 0; font-size: 16px; line-height: 22px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .foot .review {
+    margin-left: auto; max-width: 56%;
+    display: flex; flex-direction: column; justify-content: center; gap: 2px;
+    text-align: right; font-size: 14px; line-height: 18px;
+  }
+  .foot .review b { font-family: Arial, "Helvetica Neue", sans-serif; font-weight: 700; }
+
+  .port-main {
+    position: absolute; left: 32px; right: 32px; top: 41px; bottom: 48px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .stack .word { display: inline-block; }
+  .port-col {
+    position: absolute; left: 0; right: 0; top: 0; bottom: var(--foot, 64px);
+    display: flex; flex-direction: column;
+  }
+  .port-col.full { bottom: 0; }
+  .port-col .jrail { position: static; width: auto; flex: 0 0 348px; }
+  .port-col .wordcol {
+    position: static; width: auto; flex: 1; flex-direction: row; align-items: stretch;
+    padding: 0; border-left: 0; border-top: 1px solid var(--ink);
+  }
+  .port-col .wcard { flex: 1 1 0; min-width: 0; padding: 12px 10px; }
+  .port-col .wcard + .wcard::before {
+    left: 0; top: 50%; width: 1px; height: 36px;
+    transform: translateY(-50%);
+  }
+  .port-col .wcard .phon, .port-col .wcard .mean,
+  .port-col .wcard .en, .port-col .wcard .zh {
+    font-size: 13px; line-height: 17px; -webkit-line-clamp: 3;
+  }
+
+  .caption { margin: 14px 0 0; font-size: 13px; color: var(--muted); text-align: center; }
+  .legend { display: flex; gap: 18px; justify-content: center; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .sw { display: inline-block; width: 18px; height: 10px; vertical-align: -1px; margin-right: 6px; border: 1px solid var(--ink); }
+  .sw.paper { background: var(--paper); }
+  .sw.ink { background: var(--ink); }
+  .sw.red { background: var(--red); border-color: var(--red); }
+
+  /* 后台 */
+  .admin { background: var(--paper); border: 1px solid var(--ink); }
+  .admin-top {
+    height: 48px; display: flex; align-items: center; gap: 8px;
+    padding: 0 16px; border-bottom: 1px solid var(--ink);
+  }
+  .logo { font-weight: 500; margin-right: 12px; }
+  .admin-top .tab {
+    background: transparent; border: 0; border-bottom: 2px solid transparent;
+    padding: 12px 12px 10px; font-size: 14px;
+  }
+  .admin-top .tab.on { border-bottom-color: var(--red); }
+  .spacer { flex: 1; }
+  .conn { font-size: 13px; color: var(--muted); margin-right: 12px; }
+  .save {
+    background: var(--ink); color: var(--paper); border: 1px solid var(--ink);
+    padding: 6px 14px; font-size: 14px;
+  }
+  .admin-body { padding: 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--ink); padding: 14px 16px 16px; }
+  .panel h2 { margin: 0; font-size: 16px; font-weight: 500; }
+  .sub { margin: 4px 0 12px; color: var(--muted); font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; font-size: 14px; }
+  .row label { color: var(--muted); }
+  select, .field input[type="text"] {
+    background: var(--panel); border: 1px solid var(--ink); padding: 5px 8px; font-size: 14px; border-radius: 0;
+  }
+  .btn { background: var(--panel); border: 1px solid var(--ink); padding: 5px 10px; font-size: 14px; }
+  .layout { display: flex; gap: 16px; align-items: flex-start; }
+  .mini-wrap { flex: 0 0 auto; }
+  .mini {
+    width: 560px; height: 336px; position: relative;
+    background: var(--paper); border: 1px solid var(--ink);
+  }
+  .mod { position: absolute; border: 1px solid var(--ink); background: transparent; }
+  .mod span {
+    position: absolute; top: 2px; left: 4px; font-size: 12px;
+    font-family: "Microsoft YaHei", sans-serif; background: var(--paper); padding: 0 4px;
+  }
+  .mod.word span { color: var(--red); }
+  .side { width: 200px; }
+  .side p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+  .side .btn { display: inline-block; margin: 0 6px 6px 0; }
+  .readout { margin-top: 8px; font-family: Consolas, monospace; font-size: 12px; color: var(--muted); }
+
+  .settings { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 14px; }
+  .field label { color: var(--muted); font-size: 13px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 6px 0; }
+  .memo-line { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--ink); font-size: 14px; }
+  .danger { background: transparent; border: 0; color: var(--red); font-size: 14px; padding: 0; }
+
+  @media (max-width: 900px) {
+    .layout, .settings { display: block; }
+    .mini { width: 100%; height: auto; aspect-ratio: 800 / 480; }
+    .side { width: auto; margin-top: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>每日单词</h1>
+  <p class="lead">7.5 寸三色墨水屏，800×480。月历在左，日期和时钟贴在屏幕左上角。右侧两张词卡。例句里的当日单词用红字标出。</p>
+
+  <div class="tabs" role="tablist">
+    <button type="button" class="on" data-view="land">横屏主界面</button>
+    <button type="button" data-view="port">竖屏</button>
+    <button type="button" data-view="off">断连</button>
+    <button type="button" data-view="quiet">无一句话</button>
+    <button type="button" data-view="admin">管理后台</button>
+  </div>
+
+  <div class="toolbar" id="toolbar">
+    <button type="button" class="on" data-word="abandon">abandon</button>
+    <button type="button" data-word="long">超长单词</button>
+    <button type="button" data-word="empty">今日无词</button>
+    <span class="note" id="fit-note"></span>
+  </div>
+
+  <div class="stage" id="device-stage">
+    <div class="scaler" id="scaler">
+      <div class="bezel">
+        <div class="screen" id="screen" role="img" aria-label="墨水屏主界面稿"></div>
+      </div>
+    </div>
+  </div>
+  <p class="caption" id="caption"></p>
+  <div class="legend" id="legend">
+    <span><i class="sw paper"></i>纸 #f3efe4</span>
+    <span><i class="sw ink"></i>墨 #111111</span>
+    <span><i class="sw red"></i>红 #C00000 · 词下划线、例句目标词、周末、节气、今天框</span>
+  </div>
+
+  <div id="admin-stage" hidden>
+    <div class="admin" role="img" aria-label="管理后台界面稿">
+      <div class="admin-top">
+        <div class="logo">墨水屏信息终端</div>
+        <button type="button" class="tab on">布局画布</button>
+        <button type="button" class="tab">图片编辑台</button>
+        <button type="button" class="tab">设置</button>
+        <div class="spacer"></div>
+        <span class="conn">已连接</span>
+        <button type="button" class="save">保存布局</button>
+      </div>
+      <div class="admin-body">
+        <div class="panel">
+          <h2>布局画布</h2>
+          <p class="sub">左 340px 月历，日期和时钟在左上角。右 460px 两张词卡。框线 1px，不填色。</p>
+          <div class="row">
+            <label>屏幕方向</label>
+            <select aria-label="屏幕方向"><option>横向 800×480</option><option>竖向 480×800</option></select>
+            <label>目标设备</label>
+            <select aria-label="目标设备"><option>（全局默认）</option></select>
+            <button type="button" class="btn">重新载入</button>
+            <button type="button" class="btn">预览画面</button>
+          </div>
+          <div class="layout">
+            <div class="mini-wrap">
+              <div class="mini">
+                <div class="mod" style="left:0;top:0;width:42.5%;height:86.7%"><span>月历</span></div>
+                <div class="mod word" style="left:42.5%;top:0;width:57.5%;height:86.7%"><span>单词 ×2</span></div>
+                <div class="mod" style="left:0;top:86.7%;width:100%;height:13.3%"><span>底栏</span></div>
+              </div>
+              <div class="readout">月历 x=0 w=340 · word x=340 w=460 · 日期时钟在左上角</div>
+            </div>
+            <div class="side">
+              <p>底栏左侧是一句自定义文字，不写「备忘」。右侧复习词要带释义。</p>
+              <button type="button" class="btn">+ 时间栏</button>
+              <button type="button" class="btn">+ 单词</button>
+              <button type="button" class="btn">+ 底栏</button>
+            </div>
+          </div>
+        </div>
+        <div class="settings">
+          <div class="panel">
+            <h2>系统设置</h2>
+            <p class="sub">输入框 1px 墨线。焦点也是墨线，不用蓝色。</p>
+            <div class="field"><label>和风天气 Key</label><input type="text" value="········" aria-label="和风天气 Key" /></div>
+            <div class="field"><label>城市</label><input type="text" value="深圳 广东" aria-label="城市" /></div>
+            <label class="check"><input type="checkbox" checked /> 显示农历（标题和每个格子）</label>
+            <label class="check"><input type="checkbox" checked /> 显示节假日（红字盖住当天农历）</label>
+            <div style="margin-top:8px"><button type="button" class="btn">保存设置</button></div>
+          </div>
+          <div class="panel">
+            <h2>底栏一句话</h2>
+            <p class="sub">设备上不显示「备忘」。空着则底栏只留复习词。</p>
+            <div class="field"><label>显示在底栏左侧</label><input type="text" value="周五前把快递取了" aria-label="底栏一句话" /></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="caption">后台和设备同一套纸色、墨线、红色。没有顶栏黑底，没有模块填色，没有阴影。</p>
+  </div>
+</div>
+
+<script>
+const SENTENCE = "周五前把快递取了";
+
+const WORDS = {
+  abandon: {
+    review: [
+      { word: "ephemeral", meaning: "短暂的" },
+      { word: "lucid", meaning: "清晰的" }
+    ],
+    items: [
+      {
+        word: "abandon",
+        phonetic: "/əˈbændən/",
+        meaning: "v. 放弃；遗弃；中止",
+        en: "She had to abandon her plan after the storm.",
+        zh: "暴风雨之后她只好放弃这个计划。"
+      },
+      {
+        word: "concise",
+        phonetic: "/kənˈsaɪs/",
+        meaning: "adj. 简明的；简洁的",
+        en: "A concise sentence is easier to remember.",
+        zh: "简短的句子更好记。"
+      }
+    ]
+  },
+  long: {
+    review: [
+      { word: "ephemeral", meaning: "短暂的" }
+    ],
+    items: [
+      {
+        word: "floccinaucinihilipilification",
+        phonetic: "/ˌflɒksɪˌnɔːsɪˌnɪhɪlɪˌpɪlɪfɪˈkeɪʃn/",
+        meaning: "n. 把某事看得毫无价值的行为",
+        en: "The floccinaucinihilipilification of detail still needs a limit.",
+        zh: "把细节看得一文不值，本身也该有个限度。"
+      },
+      {
+        word: "limit",
+        phonetic: "/ˈlɪmɪt/",
+        meaning: "n. 限度；界限",
+        en: "Every line still needs a limit.",
+        zh: "每一行仍然需要一个限度。"
+      }
+    ]
+  },
+  empty: null
+};
+
+const state = { view: "land", preset: "abandon" };
+
+function esc(s) {
+  return s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+function mark(sentence, word) {
+  if (!word) return esc(sentence);
+  const i = sentence.toLowerCase().indexOf(word.toLowerCase());
+  if (i < 0) return esc(sentence);
+  return esc(sentence.slice(0, i))
+    + '<span class="hit">' + esc(sentence.slice(i, i + word.length)) + "</span>"
+    + esc(sentence.slice(i + word.length));
+}
+
+function screenSize() {
+  return state.view === "port" ? [480, 800] : [800, 480];
+}
+
+function icon(name) {
+  const ink = 'fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
+  const cloud = '<path d="M7 17h10.2a3.4 3.4 0 0 0 .4-6.8 4.6 4.6 0 0 0-8.8-1.2A3.5 3.5 0 0 0 7 17z" ' + ink + "/>";
+  if (name === "sun") {
+    return '<svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="3.4" ' + ink + "/>"
+      + '<path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" ' + ink + "/></svg>";
+  }
+  if (name === "cloudy") {
+    return '<svg viewBox="0 0 24 24" width="22" height="22"><circle cx="8" cy="9" r="2.4" ' + ink + "/>" + cloud + "</svg>";
+  }
+  if (name === "rain") {
+    return '<svg viewBox="0 0 24 24" width="22" height="22">' + cloud
+      + '<path d="M8 19.5 7 22M12 19.5 11 22M16 19.5 15 22" ' + ink + "/></svg>";
+  }
+  if (name === "overcast") {
+    return '<svg viewBox="0 0 24 24" width="22" height="22">'
+      + '<path d="M6 15h8.5a2.8 2.8 0 0 0 .3-5.6 3.8 3.8 0 0 0-7.3-1A2.8 2.8 0 0 0 6 15z" ' + ink + "/>"
+      + '<path d="M10 17.5h8a2.6 2.6 0 0 0 .2-5.2 3.4 3.4 0 0 0-6.4-.6" ' + ink + "/></svg>";
+  }
+  return '<svg viewBox="0 0 24 24" width="16" height="16"><circle cx="12" cy="12" r="7" fill="none" stroke="#C00000" stroke-width="1.6"/>'
+    + '<path d="M7 17 17 7" fill="none" stroke="#C00000" stroke-width="1.6" stroke-linecap="round"/></svg>';
+}
+
+const LUNAR = {
+  1: "廿三", 2: "廿四", 3: "廿五", 4: "廿六", 5: "廿七", 6: "廿八",
+  7: "廿九", 8: "三十", 9: "初一", 10: "初二", 11: "初三", 12: "初四",
+  13: "初五", 14: "初六", 15: "初七", 16: "初八", 17: "初九", 18: "初十",
+  19: "十一", 20: "十二", 21: "十三", 22: "十四", 23: "十五", 24: "十六",
+  25: "十七", 26: "十八", 27: "十九", 28: "二十", 29: "廿一", 30: "廿二", 31: "廿三"
+};
+// 与 calendar.go 的 resolveHoliday 同一优先级：传统节日 > 节气 > 公历节日。
+// 有假日时格子只画这一行红字，不再画农历。
+const HOLIDAY = { 7: "大雪", 22: "冬至", 24: "平安夜", 25: "圣诞节" };
+
+function jcalHTML(footOn, off) {
+  const heads = ["日", "一", "二", "三", "四", "五", "六"];
+  let cells = "";
+  for (let i = 0; i < 2; i++) cells += '<div class="cell"></div>';
+  for (let d = 1; d <= 31; d++) {
+    const dow = (2 + d - 1) % 7;
+    const cls = ["cell"];
+    if (dow === 0 || dow === 6) cls.push("wk");
+    const label = HOLIDAY[d] || LUNAR[d];
+    if (HOLIDAY[d] || d === 9) cls.push("term");
+    if (d === 3) cls.push("today");
+    cells += '<div class="' + cls.join(" ") + '"><b>' + d + "</b><small>" + label + "</small></div>";
+  }
+  const head = heads.map((h, i) =>
+    '<div class="hd' + (i === 0 || i === 6 ? " wk" : "") + '">' + h + "</div>"
+  ).join("");
+  const offMark = off ? '<span class="off">' + icon("offline") + "已断开</span>" : "";
+  return '<aside class="jrail' + (footOn ? "" : " full") + '">'
+    + '<div class="jhead"><div class="jdate"><div class="when"><span class="big">12月3日</span>'
+    + '<span class="clock">20:39</span>' + offMark + "</div>"
+    + '<div class="sub">周四 · 农历十月廿五 · 丙午年 马</div></div>'
+    + '<div class="wxline">' + icon("cloudy") + "多云 18°</div></div>"
+    + '<div class="jcount">距冬至还有 <b>19</b> 天</div>'
+    + '<div class="jgrid">' + head + cells + "</div></aside>";
+}
+
+function renderDevice() {
+  const screen = document.getElementById("screen");
+  const [w, h] = screenSize();
+  screen.style.width = w + "px";
+  screen.style.height = h + "px";
+  const data = WORDS[state.preset];
+  const off = state.view === "off";
+  const showSentence = state.view !== "quiet";
+  const reviews = (data && data.review) || [];
+  const footOn = showSentence || reviews.length > 0;
+  const footH = footOn ? 64 : 0;
+  screen.style.setProperty("--foot", footH + "px");
+
+  const word = wordBlock(data, footOn);
+  const cal = jcalHTML(footOn, off);
+  const body = state.view === "port"
+    ? '<div class="port-col' + (footOn ? "" : " full") + '">' + cal + word + "</div>"
+    : cal + word;
+  const saying = showSentence ? '<span class="saying">' + esc(SENTENCE) + "</span>" : "";
+  const rev = reviews.length
+    ? '<span class="review">' + reviews.map(item =>
+        '<span><b>' + esc(item.word) + "</b> " + esc(item.meaning) + "</span>"
+      ).join("") + "</span>"
+    : "";
+  const footRule = footOn ? '<div class="hair" style="top:' + (h - footH) + 'px"></div>' : "";
+  const foot = footOn ? '<div class="foot">' + saying + rev + "</div>" : "";
+  screen.innerHTML = body + footRule + foot;
+  fitWord();
+  fitScale();
+  document.getElementById("caption").textContent = captionFor(w, h, data);
+}
+
+function wordBlock(data, footOn) {
+  const full = footOn ? "" : " full";
+  if (!data) {
+    return '<div class="wordcol' + full + '"><div class="wcard"><div class="word empty">今日暂无单词</div></div></div>';
+  }
+  const cards = data.items.map(item =>
+    '<div class="wcard"><div class="word" data-fit>' + esc(item.word) + "</div>"
+    + '<div class="redline"></div>'
+    + '<div class="phon">' + esc(item.phonetic) + "</div>"
+    + '<div class="mean">' + esc(item.meaning) + "</div>"
+    + '<div class="en">' + mark(item.en, item.word) + "</div>"
+    + '<div class="zh">' + esc(item.zh) + "</div></div>"
+  ).join("");
+  return '<div class="wordcol' + full + '">' + cards + "</div>";
+}
+
+function fitWord() {
+  const note = document.getElementById("fit-note");
+  const words = document.querySelectorAll(".word[data-fit]");
+  if (!words.length) { note.textContent = ""; return; }
+  const steps = state.view === "port" ? [28, 22, 18, 15] : [36, 28, 22];
+  const base = steps[0];
+  const used = [];
+  words.forEach(el => {
+    const line = el.nextElementSibling;
+    const card = el.closest(".wcard");
+    const max = Math.max(96, (card ? card.clientWidth : 424) - 16);
+    let size = base;
+    for (const step of steps) {
+      el.style.fontSize = step + "px";
+      size = step;
+      if (el.scrollWidth <= max) break;
+    }
+    if (el.scrollWidth > max) {
+      size = Math.max(13, Math.floor(max / (el.textContent.length * 0.58)));
+      el.style.fontSize = size + "px";
+    }
+    if (line) line.style.width = el.offsetWidth + "px";
+    used.push(size);
+  });
+  note.textContent = used.every(n => n === base)
+    ? "两词 " + base + "px"
+    : ("超长词降到 " + Math.min.apply(null, used) + "px，另一词保持 " + base + "px");
+}
+
+function fitScale() {
+  const screen = document.getElementById("screen");
+  const bezel = document.querySelector(".bezel");
+  const scaler = document.getElementById("scaler");
+  const [w, h] = screenSize();
+  const bw = w + 20;
+  const bh = h + 20;
+  const maxW = Math.min(920, document.documentElement.clientWidth - 48);
+  const maxH = state.view === "port" ? 720 : 560;
+  const s = Math.min(1, maxW / bw, maxH / bh);
+  screen.style.transform = "none";
+  bezel.style.width = bw + "px";
+  bezel.style.height = bh + "px";
+  bezel.style.transform = "scale(" + s + ")";
+  bezel.style.transformOrigin = "top left";
+  scaler.style.width = Math.round(bw * s) + "px";
+  scaler.style.height = Math.round(bh * s) + "px";
+}
+
+function captionFor(w, h, data) {
+  if (state.view === "port") {
+    return "竖屏 " + w + "×" + h + "。月历压到 348px。下面两张词卡左右并排，中间只留一段短线。";
+  }
+  if (!data) return "没有单词时右区留一句空状态，月历照常。";
+  if (state.view === "off") return "断连红字贴在时钟右侧，不进入时钟本身。时钟保持黑色，方便局刷。";
+  if (state.view === "quiet") return "没有自定义句子时，底栏只留复习词和释义。";
+  return "横屏 " + w + "×" + h + "。月历在左，12月3日和 20:39 在屏幕左上角。例句里的当日单词是红字。";
+}
+
+function setView(view) {
+  state.view = view;
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.view === view));
+  const device = view !== "admin";
+  document.getElementById("device-stage").hidden = !device;
+  document.getElementById("legend").hidden = !device;
+  document.getElementById("caption").hidden = !device;
+  document.getElementById("toolbar").hidden = !device;
+  document.getElementById("admin-stage").hidden = device;
+  if (device) renderDevice();
+}
+
+document.querySelector(".tabs").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (b) setView(b.dataset.view);
+});
+document.getElementById("toolbar").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  state.preset = b.dataset.word;
+  document.querySelectorAll("#toolbar button").forEach(x => x.classList.toggle("on", x === b));
+  renderDevice();
+});
+window.addEventListener("resize", () => { if (state.view !== "admin") fitScale(); });
+renderDevice();
+</script>
+</body>
+</html>

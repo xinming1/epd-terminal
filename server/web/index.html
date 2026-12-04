@@ -1,0 +1,1791 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>墨水屏信息终端 · 管理后台</title>
+  <script src="https://unpkg.com/vue@3.4.38/dist/vue.global.prod.js"></script>
+  <style>
+    :root {
+      --ink-black: #111111;
+      --ink-red: #C00000;
+      --ink-paper: #f3efe4;
+      --ink-line: #111111;
+      --ink-muted: #4b4b4b;
+      --bg: var(--ink-paper);
+      --panel: #fffdf8;
+      --line: var(--ink-line);
+      --text: var(--ink-black);
+      --muted: var(--ink-muted);
+      --danger: var(--ink-red);
+      --ok: var(--ink-black);
+      --ink-bg: var(--ink-paper);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: "Iowan Old Style", "Palatino Linotype", "Songti SC", "Noto Serif SC", "SimSun", serif;
+      background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5;
+    }
+    button { font-family: inherit; cursor: pointer; }
+    input, select, textarea { font-family: inherit; font-size: 13px; }
+
+    /* 顶栏 */
+    .topbar {
+      display: flex; align-items: center; gap: 16px;
+      background: var(--ink-paper); color: var(--ink-black);
+      padding: 0 20px; height: 48px;
+      border-bottom: 1px solid var(--ink-line);
+      position: sticky; top: 0; z-index: 100;
+    }
+    .topbar .logo { font-weight: 500; font-size: 15px; letter-spacing: .5px; }
+    .topbar .tabs { display: flex; gap: 4px; margin-left: 8px; height: 100%; }
+    .topbar .tab {
+      padding: 6px 14px; border-radius: 0; color: var(--ink-black); cursor: pointer;
+      border: none; border-bottom: 2px solid transparent; background: transparent; font-size: 13px;
+    }
+    .topbar .tab.on { background: transparent; color: var(--ink-black); border-bottom-color: var(--ink-red); }
+    .topbar .spacer { flex: 1; }
+    .topbar .save-btn { background: var(--ink-black); color: var(--ink-paper); border: 1px solid var(--ink-black); padding: 7px 16px; border-radius: 0; font-weight: 600; }
+    .topbar .save-btn:disabled { opacity: .5; cursor: not-allowed; }
+    .topbar .conn { font-size: 12px; color: var(--ink-muted); }
+    .topbar .conn.ok { color: var(--ink-black); text-decoration: underline; }
+    .topbar .conn.err { color: var(--ink-red); }
+
+    .wrap { max-width: 1200px; margin: 0 auto; padding: 20px; }
+
+    /* 通用面板 */
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 0; padding: 18px; box-shadow: none; }
+    .panel + .panel { margin-top: 16px; }
+    .panel h3 { margin: 0 0 12px; font-size: 15px; }
+    .panel .sub { color: var(--muted); font-size: 12px; margin: -6px 0 12px; }
+
+    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .row > label { font-size: 13px; color: var(--muted); min-width: 88px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    input[type=text], input[type=number], input[type=password], select, textarea {
+      border: 1px solid var(--line); border-radius: 0; padding: 7px 10px; background: var(--panel);
+      color: var(--text); outline: none; min-width: 120px;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--ink-black); }
+    .btn {
+      border: 1px solid var(--line); background: var(--panel); border-radius: 0; padding: 7px 14px;
+      font-size: 13px; color: var(--text);
+    }
+    .btn:hover { border-color: var(--ink-black); text-decoration: underline; }
+    .btn.primary { background: var(--ink-black); border-color: var(--ink-black); color: var(--ink-paper); }
+    .btn.danger { background: transparent; border-color: transparent; color: var(--ink-red); }
+    .btn.danger:hover { background: transparent; text-decoration: underline; }
+    .btn.sm { padding: 4px 10px; font-size: 12px; }
+
+    .hint { font-size: 12px; color: var(--muted); }
+    .modal-mask { position: fixed; inset: 0; background: rgba(15,23,42,.55); z-index: 900; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .modal-box { background: var(--panel); border: 1px solid var(--ink-line); border-radius: 0; padding: 16px 18px; max-width: 96vw; max-height: 94vh; overflow: auto; box-shadow: none; }
+    .modal-box .mhead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .modal-box .mhead h3 { margin: 0; flex: 1; font-size: 15px; }
+    .preview-canvas { display: block; max-width: 100%; height: auto; border: 1px solid #cbd5e1; image-rendering: pixelated; background: #f3efe4; }
+    .preview-warn { margin-top: 8px; font-size: 12px; color: #b45309; }
+    .city-results {
+      position: absolute; top: 100%; left: 0; right: 0; z-index: 20;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 0;
+      max-height: 220px; overflow-y: auto; box-shadow: none;
+    }
+    .city-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; font-size: 13px; }
+    .city-item:hover { background: var(--ink-paper); text-decoration: underline; }
+    .city-name { font-weight: 600; color: var(--text); }
+    .city-adm { color: var(--muted); font-size: 12px; flex: 1; }
+    .city-id { color: var(--ink-black); font-size: 11px; text-decoration: underline; }
+    .toast {
+      position: fixed; bottom: 24px; right: 24px; z-index: 999;
+      padding: 10px 18px; border-radius: 0; border: 1px solid var(--ink-line); color: var(--ink-paper); font-size: 13px;
+      box-shadow: none; animation: fadein .2s ease;
+    }
+    .toast.ok { background: var(--ink-black); }
+    .toast.err { background: var(--ink-red); }
+    @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+
+    /* ===== 布局画布 ===== */
+    .canvas-layout { display: flex; gap: 16px; align-items: flex-start; }
+    .canvas-holder { position: relative; flex: 1; }
+    .canvas {
+      position: relative; background: var(--ink-paper);
+      border: 1px solid var(--ink-line); border-radius: 0;
+      box-shadow: none;
+    }
+    .canvas .grid {
+      position: absolute; inset: 0; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(17,17,17,.12) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(17,17,17,.12) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+    .module-box,
+    .module-box.m-time,
+    .module-box.m-word,
+    .module-box.m-memo,
+    .module-box.m-image {
+      position: absolute; border: 1px solid var(--ink-line); background: transparent;
+      cursor: move; border-radius: 0; user-select: none;
+    }
+    .module-box.selected { border-color: var(--ink-black); border-width: 1px; background: transparent; }
+    .module-box .label {
+      position: absolute; top: 2px; left: 2px; font-size: 11px; color: var(--ink-black);
+      background: var(--ink-paper); padding: 0 5px; border-radius: 0; pointer-events: none;
+      display: flex; align-items: center; gap: 4px;
+    }
+    .module-box.m-word .label { color: var(--ink-red); }
+    .module-box .del {
+      position: absolute; top: 0; right: 0; width: 16px; height: 16px; border-radius: 0;
+      background: transparent; color: var(--ink-black); border: none; font-size: 14px; line-height: 1; cursor: pointer;
+    }
+    .module-box .resize {
+      position: absolute; right: 0; bottom: 0; width: 10px; height: 10px;
+      background: var(--ink-black); border: 1px solid var(--ink-paper); border-radius: 0; cursor: nwse-resize;
+    }
+
+    .canvas-side { width: 240px; flex-shrink: 0; }
+    .canvas-side .tip { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+
+    .mod-type-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .mod-type {
+      border: 1px solid var(--line); background: var(--panel); border-radius: 0; padding: 6px 10px;
+      font-size: 12px; cursor: pointer;
+    }
+    .mod-type:hover { border-color: var(--ink-black); text-decoration: underline; }
+
+    .coord-readout { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+    /* ===== 图片编辑台 ===== */
+    .preset-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .preset {
+      border: 1px solid var(--line); border-radius: 0; padding: 10px; cursor: pointer;
+      background: var(--panel); text-align: center;
+    }
+    .preset.on { border-color: var(--ink-black); background: var(--ink-paper); }
+    .preset .pmini { width: 100%; height: 56px; margin: 0 auto 6px; background: var(--ink-paper); position: relative; border-radius: 0; overflow: hidden; border: 1px solid var(--ink-line); }
+    .preset .pmini .pb { position: absolute; background: transparent; border: 1px solid var(--ink-black); border-radius: 0; }
+    .preset .pname { font-size: 12px; color: var(--text); }
+    .preset .pcount { font-size: 11px; color: var(--muted); }
+
+    .img-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+    .img-slot { border: 1px dashed var(--line); border-radius: 0; padding: 10px; background: var(--panel); }
+    .img-slot .thumb {
+      width: 100%; height: 90px; background: var(--ink-paper); border-radius: 0;
+      display: flex; align-items: center; justify-content: center; overflow: hidden; margin-bottom: 8px;
+    }
+    .img-slot .thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .img-slot .thumb .ph { font-size: 11px; color: var(--muted); }
+    .img-slot .ctrl { display: flex; gap: 4px; flex-wrap: wrap; }
+    .img-slot .ctrl .btn { flex: 1; min-width: 40px; padding: 3px 6px; font-size: 11px; }
+    /* ===== 设置页 ===== */
+    .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 900px) { .settings-grid { grid-template-columns: 1fr; } }
+    .memo-list { margin-top: 10px; }
+    .memo-item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .memo-item:last-child { border-bottom: none; }
+    .memo-item .txt { flex: 1; }
+    .device-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    .device-table th, .device-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+    .device-table th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .version-badge { font-family: ui-monospace, monospace; background: transparent; color: var(--ink-black); border-bottom: 1px solid var(--ink-black); padding: 1px 0; border-radius: 0; font-size: 12px; }
+  </style>
+</head>
+<body>
+<div id="app" v-cloak>
+  <!-- 顶栏 -->
+  <div class="topbar">
+    <div class="logo">墨水屏信息终端</div>
+    <div class="tabs">
+      <button class="tab" :class="{on: tab==='layout'}" @click="tab='layout'">布局画布</button>
+      <button class="tab" :class="{on: tab==='image'}" @click="tab='image'">图片编辑台</button>
+      <button class="tab" :class="{on: tab==='settings'}" @click="tab='settings'">设置</button>
+      <button class="tab" :class="{on: tab==='firmware'}" @click="tab='firmware'">固件</button>
+    </div>
+    <div class="spacer"></div>
+    <span class="conn" :class="conn==='ok'?'ok':(conn==='err'?'err':'')">{{ connText }}</span>
+    <button class="save-btn" :disabled="saving" @click="saveAll">{{ saving ? '保存中…' : '保存布局' }}</button>
+  </div>
+
+  <div class="wrap">
+    <!-- ==================== 布局画布 ==================== -->
+    <div v-if="tab==='layout'">
+      <div class="panel">
+        <h3>布局画布</h3>
+        <p class="sub">左栏月历，右栏两张词卡，底栏一句自定义文字。框线 1px，不填色。拖拽移动，右下角缩放，角上 × 删除。</p>
+        <div class="row" style="margin-bottom:12px;">
+          <label>屏幕方向</label>
+          <select v-model="orientation" @change="switchOrientation">
+            <option value="landscape">横向 800×480</option>
+            <option value="portrait">竖向 480×800</option>
+          </select>
+          <label style="margin-left:16px;">目标设备</label>
+          <select v-model="deviceId" @change="loadLayout">
+            <option value="">（全局默认）</option>
+            <option v-for="d in devices" :key="d.ID" :value="d.ID">{{ d.Name || d.ID }}</option>
+          </select>
+          <button class="btn" @click="loadLayout">重新载入</button>
+          <button class="btn primary" @click="openPreview(true)">预览画面</button>
+        </div>
+        <div class="canvas-layout">
+          <div class="canvas-holder">
+            <div class="canvas" :style="canvasStyle">
+              <div class="grid"></div>
+              <div v-for="(m, i) in modules" :key="m.id || i"
+                   class="module-box" :class="'m-'+m.type"
+                   :style="boxStyle(m)"
+                   @mousedown="startDrag($event, m)" @click="selectModule(m)">
+                <span class="label">{{ typeName(m.type) }} {{ m.visible ? '' : '(隐藏)' }}</span>
+                <button class="del" @mousedown.stop @click.stop="removeModule(m)" title="删除">✕</button>
+                <div class="resize" @mousedown.stop="startResize($event, m)"></div>
+              </div>
+            </div>
+            <div class="coord-readout" v-if="selected">选中：{{ selected.type }} · x={{ selected.x }} y={{ selected.y }} w={{ selected.w }} h={{ selected.h }} · 刷新 {{ selected.refresh.mode }}</div>
+          </div>
+          <div class="canvas-side">
+            <div class="tip">从下方选择模块类型，添加到画布（自动吸附到已有模块边缘、8px 对齐）。</div>
+            <div class="mod-type-row">
+              <button class="mod-type" @click="addModule('time')">+ 时间栏</button>
+              <button class="mod-type" @click="addModule('word')">+ 单词</button>
+              <button class="mod-type" @click="addModule('memo')">+ 底栏</button>
+              <button class="mod-type" @click="addModule('image')">+ 图片</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 图片编辑台 ==================== -->
+    <div v-if="tab==='image'">
+      <div class="panel">
+        <h3>图片编辑台</h3>
+        <p class="sub">选择固定预设布局（单图/左右2/上下2/田字4/左大右二/上大下三）。每张图支持自动铺满 + 90°旋转 + 水平/垂直翻转。</p>
+        <div class="row" style="margin-bottom:12px;">
+          <label>编辑的图片模块</label>
+          <select v-model="activeImageModuleId" @change="loadActiveModule">
+            <option value="">（请选择）</option>
+            <option v-for="(m, i) in imageModules" :key="m.id" :value="m.id">图片模块 {{ i+1 }}（x={{ m.x }} y={{ m.y }} {{ m.w }}×{{ m.h }}）</option>
+          </select>
+          <span class="hint" v-if="!imageModules.length" style="color:var(--danger)">请先在「布局画布」添加图片模块</span>
+        </div>
+        <div class="row" style="margin-bottom:12px;">
+          <label>图片模块尺寸</label>
+          <span class="hint">w</span><input type="number" v-model.number="imgW" @change="syncToModule" :disabled="!activeImageModuleId" style="width:80px;" />
+          <span class="hint">h</span><input type="number" v-model.number="imgH" @change="syncToModule" :disabled="!activeImageModuleId" style="width:80px;" />
+          <button class="btn" :disabled="!activeImageModuleId" @click="uploadImage">上传图片</button>
+          <input type="file" ref="fileInput" accept="image/*" multiple style="display:none" @change="onFileChosen" />
+          <span class="hint">修改仅作用于画布草稿，需点击右上角「保存布局」才会持久化。</span>
+        </div>
+        <div class="preset-grid">
+          <div v-for="p in presets" :key="p.key" class="preset" :class="{on: preset===p.key}" @click="choosePreset(p.key)">
+            <div class="pmini">
+              <div v-for="(b, bi) in p.blocks" :key="bi" class="pb" :style="presetBlockStyle(b)"></div>
+            </div>
+            <div class="pname">{{ p.name }}</div>
+            <div class="pcount">{{ p.count }} 图</div>
+          </div>
+        </div>
+
+        <div class="img-slots" v-if="activeImageModuleId && imageItems.length">
+          <div class="img-slot" v-for="(it, idx) in imageItems" :key="idx">
+            <div class="thumb">
+              <img v-if="it.preview" :src="it.preview" :style="thumbStyle(it)" />
+              <span v-else-if="it.missing" class="ph" style="color:var(--danger)">图片丢失</span>
+              <span v-else-if="it.img" class="ph">加载中…</span>
+              <span v-else class="ph">第 {{ idx+1 }} 张</span>
+            </div>
+            <div class="ctrl">
+              <button class="btn" :disabled="!it.img" @click="rotateItem(idx, 90)">↻90°</button>
+              <button class="btn" :disabled="!it.img" @click="flipItem(idx, 'flip_h')">⇋水平</button>
+              <button class="btn" :disabled="!it.img" @click="flipItem(idx, 'flip_v')">⇵垂直</button>
+              <button class="btn danger" v-if="it.img" @click="deleteItem(idx)">删除</button>
+            </div>
+          </div>
+        </div>
+        <div v-else class="hint" style="margin-top:12px;">先选择要编辑的图片模块；上传图片后，每个槽位可分别设置旋转/翻转或删除。</div>
+      </div>
+    </div>
+
+    <!-- ==================== 设置页 ==================== -->
+    <div v-if="tab==='settings'">
+      <div class="panel" style="margin-bottom:16px;">
+        <h3>导入本机数据包</h3>
+        <p class="sub">上传一次 <b>epd-data.zip</b>（里面是 epd.db，以及 images、firmware 目录）。单词、复习进度、设备、布局、备忘、和风配置、图片和固件会一起写入，不用到 NAS 上找 Docker 的数据目录。</p>
+        <p class="hint">这会覆盖服务器上现有的这些数据。管理密码仍是部署时设置的密码，数据包改不了它。</p>
+        <div class="row" style="margin-top:10px;">
+          <button class="btn" :disabled="bundleBusy" @click="bundleFileInput.click()">选择 zip</button>
+          <input type="file" ref="bundleFileInput" accept=".zip,application/zip" style="display:none" @change="onBundleFile" />
+          <span class="hint" v-if="bundleFileName">{{ bundleFileName }}</span>
+          <button class="btn primary" :disabled="bundleBusy || !bundleFile" @click="uploadBundle">{{ bundleBusy ? '导入中…' : '上传并导入' }}</button>
+        </div>
+        <div class="hint" v-if="bundleMsg" style="margin-top:8px;">{{ bundleMsg }}</div>
+      </div>
+      <div class="settings-grid">
+        <div class="panel">
+          <h3>系统设置</h3>
+          <div class="field" style="margin-bottom:10px;">
+            <label>和风天气 Key</label>
+            <input type="text" v-model="settings.qweather_key" placeholder="QWeather API Key" />
+          </div>
+          <div class="field" style="margin-bottom:10px;">
+            <label>和风天气 API Host（个人专属域名）</label>
+            <input type="text" v-model="settings.qweather_host" placeholder="如 xxx.qweatherapi.com" />
+          </div>
+          <div class="field" style="margin-bottom:10px;position:relative;">
+            <label>城市（搜索选择）</label>
+            <input type="text" v-model="cityKeyword" :disabled="!cityReady"
+                   :placeholder="cityReady ? '输入城市名搜索，如 北京 / 深圳' : '请先填写上方的 Key 和 API Host'"
+                   @input="searchCity" @focus="searchCity" @blur="cityBlur" />
+            <div class="hint" v-if="!cityReady">填写 Key 和 Host 后即可搜索城市，无需手动输入 LocationID（无需先保存）。</div>
+            <div class="hint" v-if="cityMsg">{{ cityMsg }}</div>
+            <div class="city-results" v-if="cityResults.length">
+              <div v-for="c in cityResults" :key="c.id" class="city-item" @mousedown.prevent="pickCity(c)">
+                <span class="city-name">{{ c.name }}</span>
+                <span class="city-adm">{{ c.adm1 }} {{ c.adm2 }}</span>
+                <span class="city-id">{{ c.id }}</span>
+              </div>
+            </div>
+            <div class="hint" v-if="settings.qweather_city">已选城市：{{ settings.qweather_city_name || '（未记录名称）' }}
+              <span style="color:var(--muted)">（LocationID {{ settings.qweather_city }}）</span></div>
+          </div>
+          <div class="field" style="margin-bottom:10px;">
+            <label>时区名称</label>
+            <select v-model="settings.tz_name">
+              <option value="Asia/Shanghai">Asia/Shanghai（东八区）</option>
+              <option value="Asia/Hong_Kong">Asia/Hong_Kong</option>
+              <option value="Asia/Tokyo">Asia/Tokyo</option>
+              <option value="Asia/Seoul">Asia/Seoul</option>
+              <option value="UTC">UTC</option>
+            </select>
+          </div>
+          <div class="field" style="margin-bottom:10px;">
+            <label>时区偏移（分钟）</label>
+            <input type="number" v-model.number="settings.tz_offset_min" placeholder="480" />
+          </div>
+          <div class="row" style="margin-bottom:6px;">
+            <label>显示农历</label>
+            <input type="checkbox" v-model="settings.show_lunar" />
+          </div>
+          <div class="row" style="margin-bottom:12px;">
+            <label>显示节假日</label>
+            <input type="checkbox" v-model="settings.holiday" />
+          </div>
+          <button class="btn primary" @click="saveSettings">保存设置</button>
+          <button class="btn" style="margin-left:8px;" @click="openPreview(false)">预览已保存的画面</button>
+        </div>
+
+        <div class="panel">
+          <h3>刷新策略</h3>
+          <div class="row" style="margin-bottom:10px;">
+            <label>全刷间隔（分钟）</label>
+            <input type="number" v-model.number="refreshPlan.full_refresh_minutes" style="width:90px;" />
+          </div>
+          <div class="row" style="margin-bottom:10px;">
+            <label>局刷阈值</label>
+            <input type="number" v-model.number="refreshPlan.partial_before_full" style="width:90px;" />
+          </div>
+          <div class="row" style="margin-bottom:10px;">
+            <label>心跳间隔（秒）</label>
+            <input type="number" v-model.number="refreshPlan.heartbeat_interval_sec" style="width:90px;" />
+          </div>
+          <div class="row" style="margin-bottom:10px;">
+            <label>单词切换时刻</label>
+            <input type="text" v-model="wordHoursText" placeholder="0,14" style="width:90px;" />
+          </div>
+          <p class="hint">各模块独立刷新频率由布局中模块的 refresh 字段控制（布局画布内设置）。</p>
+        </div>
+
+        <div class="panel">
+          <h3>底栏一句话</h3>
+          <p class="sub">显示在底栏左侧，设备上不写「备忘」。多条会按序号拼成一段。</p>
+          <div class="row">
+            <input type="text" v-model="newMemo" placeholder="例如：周五前把快递取了" style="flex:1;" @keyup.enter="addMemo" />
+            <button class="btn primary" @click="addMemo">添加</button>
+          </div>
+          <div class="memo-list">
+            <div class="memo-item" v-for="m in memos" :key="m.ID">
+              <span class="txt">{{ m.Text }}</span>
+              <button class="btn sm danger" @click="deleteMemo(m)">删除</button>
+            </div>
+            <div v-if="!memos.length" class="hint" style="margin-top:10px;">暂无备忘。</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>词库</h3>
+          <p class="sub">当前词库共 <b>{{ wordCount }}</b> 个单词。词库为空时，设备的单词模块会显示「今日暂无单词」。</p>
+          <div class="row" style="margin-bottom:10px;">
+            <button class="btn primary" :disabled="wordBusy" @click="importCet4">{{ wordBusy ? '导入中…' : '一键导入四级词库' }}</button>
+            <span class="hint">内置约 4500 词（大学英语四级大纲）。重复导入不会覆盖已有释义/例句。</span>
+          </div>
+          <div class="row" style="margin-bottom:6px;">
+            <button class="btn" :disabled="wordBusy" @click="wordFileInput.click()">上传自定义词表</button>
+            <input type="file" ref="wordFileInput" accept=".json,.csv" style="display:none" @change="onWordFile" />
+            <span class="hint">支持 .json（词条数组）或 .csv（表头含 word, phonetic, pos, meaning_zh, meaning_en, example_en, example_zh）；同词会被覆盖。</span>
+          </div>
+          <div class="hint" v-if="wordMsg">{{ wordMsg }}</div>
+        </div>
+
+        <div class="panel">
+          <h3>设备管理</h3>
+          <table class="device-table">
+            <thead><tr><th>名称</th><th>ID</th><th>方向</th><th>version</th><th>操作</th></tr></thead>
+            <tbody>
+              <tr v-for="d in devices" :key="d.ID">
+                <td>{{ d.Name || '（未命名）' }}</td>
+                <td style="font-family:monospace;font-size:11px;">{{ d.ID.slice(0,8) }}…</td>
+                <td>{{ d.Orientation || 'landscape' }}</td>
+                <td><span class="version-badge">v{{ d.Version }}</span></td>
+                <td>
+                  <button class="btn sm" @click="refreshDevice(d)">刷新</button>
+                  <button class="btn sm danger" @click="deleteDevice(d)">删除</button>
+                </td>
+              </tr>
+              <tr v-if="!devices.length"><td colspan="5" class="hint">暂无设备。</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== 固件 ==================== -->
+    <div v-if="tab==='firmware'">
+      <div class="panel">
+        <h3>发布固件</h3>
+        <p class="sub">选择编译产物 <b>epd-firmware.ino.bin</b>。应用程序槽上限 1.75MB（1,835,008 字节），当前程序大约 1.61MB。不要上传 4MB 的整片 Flash 镜像。</p>
+        <div class="row" style="margin-bottom:10px;">
+          <label>版本号</label>
+          <input type="text" v-model="fwVersion" placeholder="dev-20261203-235900" />
+          <button class="btn" @click="fwFileInput.click()">选择 .bin</button>
+          <input type="file" ref="fwFileInput" accept=".bin,application/octet-stream" style="display:none" @change="onFwFile" />
+          <span class="hint" v-if="fwFileName">{{ fwFileName }}</span>
+          <button class="btn primary" :disabled="fwBusy || !fwFile" @click="uploadFirmware">{{ fwBusy ? '上传中…' : '上传并发布' }}</button>
+        </div>
+        <div class="hint" v-if="fwMsg">{{ fwMsg }}</div>
+      </div>
+
+      <div class="panel">
+        <h3>当前发布</h3>
+        <template v-if="fwCurrent">
+          <div class="row">
+            <span>版本 <b>{{ fwCurrent.version }}</b></span>
+            <span class="hint">{{ fwSizeText(fwCurrent.size) }}</span>
+            <span class="hint" style="font-family:monospace;">{{ (fwCurrent.sha256 || '').slice(0, 12) }}</span>
+            <span class="hint">{{ fwCurrent.created_at }}</span>
+            <button class="btn sm danger" :disabled="fwBusy" @click="stopFirmware">停止发布</button>
+          </div>
+          <p class="hint" style="margin-top:8px;">设备下次心跳发现运行内容不同时会升级。屏幕保持旧画面，写完后重启。</p>
+        </template>
+        <p class="hint" v-else>当前没有发布中的固件。设备不会升级。</p>
+      </div>
+
+      <div class="panel">
+        <h3>设备升级状态</h3>
+        <table class="device-table">
+          <thead>
+            <tr>
+              <th>设备</th><th>正在运行</th><th>目标版本</th><th>阶段</th><th>电量</th><th>最后上报</th><th>错误</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="d in fwDevices" :key="d.id">
+              <td>{{ d.name || '（未命名）' }}</td>
+              <td>{{ fwRunningText(d) }}</td>
+              <td>{{ d.target_version || '—' }}</td>
+              <td>{{ fwStageText(d.stage) }}</td>
+              <td>{{ d.battery === null || d.battery === undefined ? '—' : (d.battery + '%') }}</td>
+              <td class="hint">{{ d.updated_at || '—' }}</td>
+              <td style="color:var(--danger);">{{ d.error || '' }}</td>
+            </tr>
+            <tr v-if="!fwDevices.length"><td colspan="7" class="hint">暂无设备。</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 画面预览弹窗 -->
+  <div class="modal-mask" v-if="preview.show" @click.self="preview.show=false">
+    <div class="modal-box">
+      <div class="mhead">
+        <h3>画面预览 <span class="hint">{{ preview.meta }}</span></h3>
+        <button class="btn sm" :disabled="preview.loading" @click="openPreview(preview.draft)">刷新预览</button>
+        <button class="btn sm" @click="preview.show=false">关闭</button>
+      </div>
+      <div v-if="preview.loading" class="hint">生成预览中…</div>
+      <div v-if="preview.err" class="hint" style="color:var(--danger)">预览失败：{{ preview.err }}</div>
+      <canvas ref="previewCanvas" class="preview-canvas" v-show="!preview.err"></canvas>
+      <div class="preview-warn" v-for="w in preview.warnings" :key="w">{{ w }}</div>
+      <div class="hint" style="margin-top:8px;">预览按固件的排版规则模拟（布局、位置、颜色一致），字体与真机点阵字略有差异，最终以真机为准。灰线是模块边框，真机不画。</div>
+    </div>
+  </div>
+
+  <div class="toast" :class="toast.type" v-if="toast.show">{{ toast.msg }}</div>
+</div>
+
+<script>
+// ============================================================
+// 画面预览渲染器：把设备 state 按固件（modules.cpp）的排版规则画到 canvas。
+// 中文默认 wqy16（汉字 16px / ASCII 8px）。天气和词卡正文按 5/4 放大到约 20px。
+// 英文按 Adafruit GFX 默认 6x8 字体（size 倍数）。
+// ============================================================
+const EpdPreview = (() => {
+  const PAPER = '#f3efe4', BLACK = '#111111', RED = '#C00000';
+  const isAscii = s => !!s && /^[\x20-\x7e]+$/.test(s);
+  const cnCharW = (ch, px = 16) => (ch.codePointAt(0) > 0xff ? px : px / 2);
+  const cnWidth = (s, px = 16) => { let w = 0; for (const ch of (s || '')) w += cnCharW(ch, px); return w; };
+  // GFX 文本宽度：每字符 6*size，去掉末尾间隔
+  const gfxWidth = (s, size) => (s ? 6 * s.length * size - size : 0);
+
+  // 中文文本（baseline 定位，同 g_cn_font.drawText）
+  function cnDraw(ctx, x, yBase, s, color, px = 16) {
+    ctx.fillStyle = color;
+    ctx.font = (px - 1) + 'px "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif';
+    ctx.textBaseline = 'alphabetic';
+    let cx = x;
+    for (const ch of (s || '')) {
+      const w = cnCharW(ch, px);
+      ctx.fillText(ch, cx + (w - ctx.measureText(ch).width) / 2, yBase);
+      cx += w;
+    }
+    return cx - x;
+  }
+  // GFX 默认字体文本（左上角定位，同 setCursor + print）
+  function gfxDraw(ctx, x, yTop, s, size, color) {
+    ctx.fillStyle = color; ctx.font = 'bold ' + Math.round(7 * size) + 'px monospace'; ctx.textBaseline = 'top';
+    for (let i = 0; i < s.length; i++) ctx.fillText(s[i], x + i * 6 * size, yTop);
+  }
+  function fitWord(word, maxW, maxS, minS) {
+    for (let s = maxS; s >= minS; s--) if (gfxWidth(word, s) <= maxW) return s;
+    return minS;
+  }
+  // 中文按字折行（同 drawExampleZhWrapped，支持 \n 显式换行）。返回总高度。
+  function wrapZh(ctx, text, x, yBase, maxW, color, bottom) {
+    let cx = x, cy = yBase;
+    for (const ch of (text || '')) {
+      if (ch === '\r') continue;
+      if (ch === '\n') { cx = x; cy += 16; continue; }
+      const cw = cnCharW(ch);
+      if (cx + cw > x + maxW && cx > x) { cx = x; cy += 16; }
+      if (bottom && cy >= bottom) break;
+      cnDraw(ctx, cx, cy, ch, color);
+      cx += cw;
+    }
+    return cy + 16 - yBase;
+  }
+  // 英文按单词折行，目标词红色（同 drawExampleEnWrapped）。返回总高度。
+  function wrapEn(ctx, text, target, x, yTop, maxW) {
+    const EX_SIZE = 2;            // 例句字号（GFX textSize，6x8 字体放大为 12x16），同固件 drawExampleEnWrapped
+    const LINE_H = 18;            // 例句行高
+    const SPACE_W = 6 * EX_SIZE;  // 空格宽度
+    let cx = x, cy = yTop;
+    const eq = (tok) => {
+      const t = tok.replace(/[^A-Za-z0-9]+$/, '').toLowerCase();
+      return !!target && t === target.toLowerCase();
+    };
+    for (const tok of (text || '').split(/ +/).filter(Boolean)) {
+      const tw = gfxWidth(tok, EX_SIZE) || tok.length * 6 * EX_SIZE;
+      if (cx + tw > x + maxW && cx > x) { cx = x; cy += LINE_H; }
+      gfxDraw(ctx, cx, cy, tok, EX_SIZE, eq(tok) ? RED : BLACK);
+      cx += tw + SPACE_W;
+    }
+    return cy + LINE_H - yTop;
+  }
+
+  // 天气图标（简化矢量，与固件 8 类一致）
+  function weatherType(code) {
+    if (code === 100) return 'sunny';
+    if (code >= 101 && code <= 103) return 'cloudy';
+    if (code === 104) return 'overcast';
+    if (code === 302 || code === 303 || code === 304) return 'thunder';
+    if ([307, 308, 310, 311, 312, 316, 317, 318].includes(code)) return 'heavy';
+    if ((code >= 300 && code <= 318) || code === 350 || code === 351 || code === 399) return 'rain';
+    if (code >= 400 && code <= 407) return 'snow';
+    if (code >= 501 && code <= 509) return 'fog';
+    return 'unknown';
+  }
+  function line(ctx, x1, y1, x2, y2, color) { ctx.strokeStyle = color; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+  function strokeCircle(ctx, x, y, r) {
+    ctx.strokeStyle = BLACK; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+  }
+  function weatherIcon(ctx, type, x, y, size) {
+    const cx = x + size / 2, cy = y + size / 2, s = size;
+    if (type === 'sunny') {
+      strokeCircle(ctx, cx, cy, s * 0.18);
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        line(ctx, cx + s * 0.28 * Math.cos(a), cy + s * 0.28 * Math.sin(a), cx + s * 0.42 * Math.cos(a), cy + s * 0.42 * Math.sin(a), BLACK);
+      }
+      return;
+    }
+    strokeCircle(ctx, cx - s * 0.12, cy, s * 0.16);
+    strokeCircle(ctx, cx + s * 0.08, cy - s * 0.06, s * 0.2);
+    line(ctx, cx - s * 0.28, cy + s * 0.16, cx + s * 0.32, cy + s * 0.16, BLACK);
+    if (type === 'rain' || type === 'heavy' || type === 'thunder') {
+      line(ctx, cx - s * 0.12, cy + s * 0.22, cx - s * 0.2, cy + s * 0.4, BLACK);
+      line(ctx, cx + s * 0.08, cy + s * 0.22, cx, cy + s * 0.4, BLACK);
+    }
+  }
+
+  function clockOf(state) {
+    const t = state.time || {};
+    const utc = Date.parse(t.server_utc);
+    if (isNaN(utc)) return '--:--';
+    const dt = new Date(utc + (t.tz_offset_min || 0) * 60000);
+    return String(dt.getUTCHours()).padStart(2, '0') + ':' + String(dt.getUTCMinutes()).padStart(2, '0');
+  }
+  function cityOnly(place) {
+    const p = (place || '').trim();
+    if (!p || p === '--') return '';
+    const i = p.indexOf(' ');
+    if (i < 0) return p;
+    const city = p.slice(0, i);
+    let province = p.slice(i + 1).trim();
+    province = province.replace(/(特别行政区|自治区|省|市)$/, '');
+    if (!province || province === city) return city;
+    return province + ' ' + city;
+  }
+  function tempLine(ws) {
+    if (!ws || !ws.temp || ws.temp === '--' || !ws.text || ws.text === '--') return '';
+    return ws.temp + '° ' + ws.text;
+  }
+  function weatherLine(ws) {
+    const temp = tempLine(ws);
+    if (!temp) return '';
+    const city = cityOnly(ws && ws.place);
+    return city ? (city + ' ' + temp) : temp;
+  }
+  function expandWeekday(s) {
+    if (!s) return '';
+    if (s.startsWith('星期')) return s;
+    if (s.startsWith('周') && s.length > 1) return '星期' + s.slice(1);
+    return s;
+  }
+  // 与固件 drawBigDate 一致：3 号数字 + 16px「月」「日」，整行红色。返回右缘。
+  function drawBigDate(ctx, x, baseline, month, day) {
+    const monthTxt = String(month);
+    gfxDraw(ctx, x, baseline - 24, monthTxt, 3, RED);
+    x += gfxWidth(monthTxt, 3) + 2;
+    cnDraw(ctx, x, baseline - 4, '月', RED);
+    x += 18;
+    const dayTxt = String(day);
+    gfxDraw(ctx, x, baseline - 24, dayTxt, 3, RED);
+    x += gfxWidth(dayTxt, 3) + 2;
+    cnDraw(ctx, x, baseline - 4, '日', RED);
+    x += 16;
+    return x;
+  }
+  function drawCalendar(ctx, m, state) {
+    const d = m.data || {};
+    const mm = /^(\d{4})-(\d{2})-(\d{2})/.exec(d.date || '');
+    const dateBase = m.y + 30;
+    if (mm) {
+      const dateEnd = drawBigDate(ctx, m.x + 8, dateBase, Number(mm[2]), Number(mm[3]));
+      const wd = expandWeekday(d.weekday || '');
+      if (wd) cnDraw(ctx, dateEnd + 20, dateBase - 4, wd, RED, 20);
+    } else {
+      cnDraw(ctx, m.x + 8, dateBase, d.date || '--', RED);
+    }
+    if (d.lunar) cnDraw(ctx, m.x + 8, m.y + 52, d.lunar, BLACK);
+    const ws = d.weather_summary || {};
+    const temp = tempLine(ws);
+    if (temp) {
+      const right = m.x + m.w - 8;
+      const icon = 24;
+      const iconX = right - icon;
+      const city = cityOnly(ws.place);
+      if (city) cnDraw(ctx, right - cnWidth(city, 20), m.y + 22, city, BLACK, 20);
+      weatherIcon(ctx, weatherType(parseInt(ws.code, 10) || 0), iconX, m.y + 26, icon);
+      cnDraw(ctx, iconX - 4 - cnWidth(temp, 20), m.y + 48, temp, BLACK, 20);
+    }
+    if (d.countdown && d.countdown.name) {
+      const prefix = '距' + d.countdown.name + '还有 ';
+      cnDraw(ctx, m.x + 8, m.y + 74, prefix, BLACK);
+      const px = m.x + 8 + cnWidth(prefix);
+      const num = String(d.countdown.days);
+      cnDraw(ctx, px, m.y + 74, num, RED);
+      cnDraw(ctx, px + cnWidth(num), m.y + 74, ' 天', BLACK);
+    }
+    const cells = Array.isArray(d.month_cells) ? d.month_cells : [];
+    if (!cells.length) { cnDraw(ctx, m.x + 8, m.y + 110, '日历数据缺失', BLACK); return; }
+    const heads = ['日', '一', '二', '三', '四', '五', '六'];
+    const gridTop = m.y + 84;
+    const colW = m.w / 7;
+    const headH = 22;
+    const cellH = Math.max(16, (m.y + m.h - 4 - gridTop - headH) / 6);
+    heads.forEach((h, i) => {
+      const wk = i === 0 || i === 6;
+      ctx.fillStyle = wk ? RED : BLACK;
+      ctx.fillRect(m.x + i * colW, gridTop, colW, headH);
+      cnDraw(ctx, m.x + i * colW + (colW - 16) / 2, gridTop + 16, h, PAPER);
+    });
+    const lead = d.first_weekday || 0;
+    cells.forEach(cell => {
+      const slot = lead + cell.day - 1;
+      const col = slot % 7;
+      const row = Math.floor(slot / 7);
+      if (row < 0 || row >= 6) return;
+      const cx = m.x + col * colW;
+      const cy = gridTop + headH + row * cellH;
+      if (cell.today) {
+        ctx.strokeStyle = RED; ctx.lineWidth = 2;
+        ctx.strokeRect(cx + 2, cy + 2, colW - 4, cellH - 4);
+      }
+      const day = String(cell.day);
+      gfxDraw(ctx, cx + (colW - gfxWidth(day, 2)) / 2, cy + 2, day, 2, cell.weekend ? RED : BLACK);
+      if (cell.label) {
+        const label = Array.from(cell.label).slice(0, 3).join('');
+        let lw = cnWidth(label);
+        if (lw > colW - 2) lw = colW - 2;
+        const labelBase = Math.min(cy + 37, cy + cellH - 2);
+        cnDraw(ctx, cx + (colW - lw) / 2, labelBase, label, (cell.term || cell.chu_yi) ? RED : BLACK);
+      }
+    });
+  }
+  function drawTime(ctx, m, state) {
+    if (m.h >= 200) { drawCalendar(ctx, m, state); return; }
+    const d = m.data || {};
+    const cx = m.x + 14;
+    const date = (d.date || '--') + (d.weekday ? ' ' + d.weekday : '');
+    cnDraw(ctx, cx, m.y + 18, date, BLACK);
+    let leftW = cnWidth(date);
+    if (d.lunar) { cnDraw(ctx, cx, m.y + 38, d.lunar, BLACK); leftW = Math.max(leftW, cnWidth(d.lunar)); }
+    const clkW = 5 * 18, clkX = m.x + m.w - clkW - 8;
+    const wtext = weatherLine(d.weather_summary || {});
+    if (wtext) {
+      const wx = cx + leftW + 24;
+      if (wx + cnWidth(wtext) + 12 <= clkX) cnDraw(ctx, wx, m.y + 28, wtext, BLACK);
+    }
+  }
+
+  // 音标：固件用 Unifont 16px，每个字符 8px 宽（同 drawPhoneticLine）。返回占用高度。
+  // enlarge 时按固件 5/4 放大：前进 10px、字号约 20px，占用高度 24。
+  function drawPhonetic(ctx, x, yBase, maxW, s, enlarge = false) {
+    const adv = enlarge ? 10 : 8;
+    ctx.fillStyle = BLACK; ctx.textBaseline = 'alphabetic';
+    ctx.font = (enlarge ? 18 : 14) + 'px "Segoe UI","Noto Sans","DejaVu Sans","Arial Unicode MS",sans-serif';
+    let cx = x;
+    for (const ch of (s || '')) {
+      if (cx + adv > x + maxW) break;
+      ctx.fillText(ch, cx + (adv - ctx.measureText(ch).width) / 2, yBase);
+      cx += adv;
+    }
+    return enlarge ? 24 : 16;
+  }
+
+  // 画单个词条并返回结束 y。withExample 为 false 时不画例句（空间不够时的降级）。
+  // 音标和释义缩进 16px，单词行下面多留 4px。例句仍顶格。与固件 drawWordEntry 一致。
+  function drawWordEntry(ctx, e, x, y, w, withExample = true) {
+    let cy = y;
+    const ws = fitWord(e.word || '', w, 3, 1);
+    gfxDraw(ctx, x, cy, e.word || '', ws, BLACK);
+    cy += ws * 8 + 6;
+    const metaX = w > 16 ? x + 16 : x;
+    const metaW = w > 16 ? w - 16 : w;
+    if (e.phonetic) cy += drawPhonetic(ctx, metaX, cy + 14, metaW, e.phonetic);
+    if (e.meaning) cy += wrapZh(ctx, e.meaning, metaX, cy + 14, metaW, BLACK);
+    const ex = e.example || {};
+    if (withExample && (ex.en || ex.zh)) {
+      cy += 4;
+      // 英文例句按左上角定位；中文译文按基线定位，基线在行顶下 14px。
+      if (ex.en) { cy += wrapEn(ctx, ex.en, e.word, x, cy, w); cy += 2; }
+      if (ex.zh) cy += wrapZh(ctx, ex.zh, x, cy + 14, w, BLACK);
+    }
+    return cy;
+  }
+  // 测量用的离屏画布：词条高度只取决于排版，不依赖真实画布。
+  let scratchCtx = null;
+  function measureWordEntry(e, x, y, w, withExample) {
+    if (!scratchCtx) {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 1024;
+      scratchCtx = c.getContext('2d');
+    }
+    return drawWordEntry(scratchCtx, e, x, y, w, withExample) - y;
+  }
+
+  // 单词模块 = 词条列表（与固件 drawWordModule 同一规则）：
+  //   整条放得下才画，放不下就停；第一条放不下时先去掉例句再画（仍放不下则按真机一样画出界，便于发现）。
+  // 返回警告：放不下的词条、屏上字库没有的字。
+  function cardFontSize(ctx, word, maxW) {
+    const steps = [36, 28, 22];
+    for (const s of steps) {
+      ctx.font = '700 ' + s + 'px Arial, "Helvetica Neue", sans-serif';
+      if (ctx.measureText(word || '').width <= maxW) return s;
+    }
+    return 22;
+  }
+  // 中文按行居中。px 是字号格（词卡 20，其余 16），lineH 是行距。基线超过 bottom 的行不画。
+  function drawZhCentered(ctx, text, boxX, baseline, boxW, maxLines, bottom, px = 16, lineH = 22) {
+    let rest = Array.from(text || '');
+    let y = baseline;
+    for (let line = 0; line < maxLines && rest.length; line++) {
+      if (bottom && y > bottom) break;
+      let n = 0;
+      let s = '';
+      while (n < rest.length) {
+        const next = s + rest[n];
+        if (s && cnWidth(next, px) > boxW) break;
+        s = next;
+        n++;
+        if (cnWidth(s, px) > boxW) break;
+      }
+      if (!s) break;
+      cnDraw(ctx, boxX + Math.max(0, (boxW - cnWidth(s, px)) / 2), y, s, BLACK, px);
+      rest = rest.slice(n);
+      y += lineH;
+    }
+  }
+  function drawWordCard(ctx, e, x, y, w, avoidClock, bottom) {
+    const maxW = Math.max(16, w - 32);
+    const size = cardFontSize(ctx, e.word || '', maxW);
+    ctx.font = '700 ' + size + 'px Arial, "Helvetica Neue", sans-serif';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = BLACK;
+    const tw = ctx.measureText(e.word || '').width;
+    const tx = x + (w - tw) / 2;
+    const baseline = y + 10 + (avoidClock ? 28 : 0) + size;
+    ctx.fillText(e.word || '', tx, baseline);
+    ctx.fillStyle = RED;
+    ctx.fillRect(tx, baseline + 6, tw, 2);
+    let cy = baseline + 16;
+    const innerX = x + 8, innerW = w - 16;
+    const limit = bottom || 32767;
+    if (e.phonetic) {
+      const adv = 10;
+      const count = Array.from(e.phonetic).length;
+      let pw = Math.min(innerW, count * adv);
+      if (cy + 20 <= limit) drawPhonetic(ctx, x + (w - pw) / 2, cy + 20, innerW, e.phonetic, true);
+      cy += 24;
+    }
+    if (e.meaning) {
+      drawZhCentered(ctx, e.meaning, innerX, cy + 20, innerW, 1, limit, 20, 24);
+      cy += 24;
+    }
+    const ex = e.example || {};
+    if (avoidClock && ex.en) cy -= 4;
+    if (ex.en) {
+      const EX = 3, LINE = 26, SPACE = 18, GLYPH = 24;
+      const tokens = String(ex.en).split(/ +/).filter(Boolean);
+      let line = [];
+      let lineW = 0;
+      let rowY = cy;
+      let lines = 0;
+      const flush = (row) => {
+        if (!line.length || row + GLYPH > limit) return;
+        const total = Math.max(0, lineW - SPACE);
+        let cx = innerX + (innerW - total) / 2;
+        const hit = (e.word || '').toLowerCase();
+        line.forEach(tok => {
+          const bare = tok.text.replace(/[^A-Za-z0-9]+$/, '').toLowerCase();
+          gfxDraw(ctx, cx, row, tok.text, EX, bare && bare === hit ? RED : BLACK);
+          cx += tok.w + SPACE;
+        });
+      };
+      if (rowY + GLYPH <= limit) {
+        tokens.forEach(tok => {
+          if (lines >= 2) return;
+          const tw = gfxWidth(tok, EX) || tok.length * 6 * EX;
+          if (line.length && lineW + tw > innerW) {
+            flush(rowY);
+            lines++;
+            rowY += LINE;
+            line = [];
+            lineW = 0;
+            if (lines >= 2 || rowY + GLYPH > limit) return;
+          }
+          if (rowY + GLYPH > limit || lines >= 2) return;
+          line.push({ text: tok, w: tw });
+          lineW += tw + SPACE;
+        });
+        if (line.length && lines < 2 && rowY + GLYPH <= limit) {
+          flush(rowY);
+          lines++;
+          rowY += LINE;
+        }
+      }
+      cy = rowY;
+    }
+    if (ex.zh) drawZhCentered(ctx, ex.zh, innerX, cy + 20, innerW, 2, limit, 20, 24);
+  }
+  function drawWord(ctx, m, screen) {
+    const warnings = [];
+    const d = m.data || {};
+    let items = Array.isArray(d.words) ? d.words : [d.today, d.review];
+    items = items.filter(e => e && e.word).slice(0, 5);
+    if (!items.length) {
+      const label = '今日暂无单词';
+      cnDraw(ctx, m.x + (m.w - cnWidth(label)) / 2, m.y + m.h / 2, label, BLACK);
+      return warnings;
+    }
+    // 竖屏（高大于宽）左右并排；横屏上下叠放。不看词区自己的宽高。
+    const scr = screen || { width: 800, height: 480 };
+    const side = scr.height > scr.width;
+    const n = Math.min(2, items.length);
+    for (let i = 0; i < n; i++) {
+      let cx = m.x, cy = m.y, cw = m.w, ch = m.h;
+      if (side) { cw = m.w / 2; cx = m.x + i * cw; }
+      else { ch = m.h / 2; cy = m.y + i * ch; }
+      const avoid = side ? (i === n - 1) : (i === 0);
+      drawWordCard(ctx, items[i], cx, cy, cw, avoid, cy + ch);
+    }
+    if (items.length >= 2) {
+      ctx.fillStyle = BLACK;
+      if (side) ctx.fillRect(m.x + m.w / 2, m.y + m.h / 2 - 60, 1, 120);
+      else ctx.fillRect(m.x + (m.w - 200) / 2, m.y + m.h / 2, 200, 1);
+    }
+    for (const e of items) {
+      const g = e.missing_glyphs;
+      if (!g) continue;
+      if (g.meaning_chars) warnings.push(e.word + ' 的释义有屏上字库没有的字：' + g.meaning_chars);
+      if (g.example_chars) warnings.push(e.word + ' 的例句有屏上字库没有的字：' + g.example_chars);
+    }
+    return warnings;
+  }
+  function drawMemo(ctx, m, state) {
+    ctx.strokeStyle = BLACK; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(m.x, m.y + 0.5); ctx.lineTo(m.x + m.w, m.y + 0.5); ctx.stroke();
+    const text = (m.data || {}).text || '';
+    const leftW = Math.floor(m.w * 0.44);
+    if (text) wrapZh(ctx, text, m.x + 16, m.y + 22, leftW - 24, BLACK, m.y + 66);
+    const word = (state.modules || []).find(mod => mod.type === 'word');
+    let items = [];
+    if (word && word.data) {
+      items = Array.isArray(word.data.words) ? word.data.words : [word.data.today, word.data.review];
+      items = items.filter(e => e && e.word);
+    }
+    items.slice(2, 4).forEach((e, i) => {
+      const mean = Array.from(e.meaning || '').slice(0, 6).join('');
+      const y = m.y + 22 + i * 22;
+      const ww = gfxWidth(e.word, 2);
+      const total = ww + (mean ? 6 + cnWidth(mean) : 0);
+      const x = m.x + m.w - 16 - total;
+      gfxDraw(ctx, x, y - 16, e.word, 2, BLACK);
+      if (mean) cnDraw(ctx, x + ww + 6, y, mean, BLACK);
+    });
+  }
+
+  // 渲染整屏。images: { [moduleId]: ImageBitmap }。返回警告列表。
+  function render(canvas, state, images) {
+    const scr = state.screen || { width: 800, height: 480 };
+    canvas.width = scr.width; canvas.height = scr.height;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = PAPER; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const warnings = [];
+    for (const m of (state.modules || [])) {
+      if (!m.visible) continue;
+      ctx.save();
+      // 不裁剪：与真机一致，内容超出模块框会直接画到相邻区域，便于发现溢出
+      if (m.type === 'time') drawTime(ctx, m, state);
+      else if (m.type === 'word') {
+        warnings.push(...drawWord(ctx, m, scr));
+        if (m.id !== 'word') warnings.push('提示：设备固件目前只按 id 为 "word" 的模块渲染单词，「' + m.id + '」在真机上可能不显示。');
+      }
+      else if (m.type === 'memo') drawMemo(ctx, m, state);
+      else if (m.type === 'image' && images && images[m.id]) ctx.drawImage(images[m.id], m.x, m.y);
+      // 灰色边框只存在于预览，用来看清模块底边。真机不画这根线。
+      ctx.strokeStyle = '#111111';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(m.x + 0.5, m.y + 0.5, Math.max(0, m.w - 1), Math.max(0, m.h - 1));
+      ctx.restore();
+    }
+    const mods = state.modules || [];
+    const word = mods.find(mod => mod.visible && mod.type === 'word' && mod.w >= 32);
+    const time = mods.find(mod => mod.visible && mod.type === 'time' && mod.w >= 32);
+    const anchor = word || time;
+    if (anchor) {
+      const clock = clockOf(state);
+      const cw = clock.length * 18;
+      gfxDraw(ctx, anchor.x + anchor.w - cw - 8, anchor.y + 8, clock, 3, BLACK);
+    }
+    return warnings;
+  }
+  return { render };
+})();
+</script>
+<script>
+const { createApp, reactive, ref, computed, watch, onMounted, nextTick } = Vue;
+
+createApp({
+  setup() {
+    // ---------- 基础状态 ----------
+    const kTabs = ['layout', 'image', 'settings', 'firmware'];
+    function tabFromHash() {
+      const h = (location.hash || '').replace(/^#/, '');
+      return kTabs.indexOf(h) >= 0 ? h : 'layout';
+    }
+    const tab = ref(tabFromHash());
+    const conn = ref('');          // '', 'ok', 'err'
+    const connText = ref('未连接');
+    const saving = ref(false);
+    const toast = reactive({ show: false, type: 'ok', msg: '' });
+
+    // 登录凭据（Basic Auth）
+    const authUser = ref(localStorage.getItem('epd_admin_user') || 'admin');
+    const authPass = ref(localStorage.getItem('epd_admin_pass') || '');
+
+    // ---------- 常量 ----------
+    const CANVAS_W = 800, CANVAS_H = 480;
+    const SCALE = 1;   // 画布 1:1 像素
+    const presets = [
+      { key: 'single',            name: '单图',       count: 1, blocks: [[0,0,1,1]] },
+      { key: 'left-right-2',      name: '左右 2',     count: 2, blocks: [[0,0,.5,1],[.5,0,.5,1]] },
+      { key: 'top-bottom-2',      name: '上下 2',     count: 2, blocks: [[0,0,1,.5],[0,.5,1,.5]] },
+      { key: 'grid2x2',           name: '田字 4',     count: 4, blocks: [[0,0,.5,.5],[.5,0,.5,.5],[0,.5,.5,.5],[.5,.5,.5,.5]] },
+      { key: 'left-big-right-2',  name: '左大右二',   count: 3, blocks: [[0,0,.5,1],[.5,0,.5,.5],[.5,.5,.5,.5]] },
+      { key: 'top-big-bottom-3',  name: '上大下三',   count: 4, blocks: [[0,0,1,.5],[0,.5,1/3,.5],[1/3,.5,1/3,.5],[2/3,.5,1/3,.5]] },
+    ];
+
+    // ---------- 布局画布 ----------
+    const orientation = ref('landscape');
+    const deviceId = ref('');
+    const modules = ref([]);
+    const selected = ref(null);
+    const dragging = reactive({ active: false, mod: null, startX: 0, startY: 0, origX: 0, origY: 0 });
+    const resizing = reactive({ active: false, mod: null, startX: 0, startY: 0, origW: 0, origH: 0 });
+
+    const canvasStyle = computed(() => {
+      const w = orientation.value === 'landscape' ? CANVAS_W : CANVAS_H;
+      const h = orientation.value === 'landscape' ? CANVAS_H : CANVAS_W;
+      return { width: w + 'px', height: h + 'px' };
+    });
+    const screenW = computed(() => orientation.value === 'landscape' ? CANVAS_W : CANVAS_H);
+    const screenH = computed(() => orientation.value === 'landscape' ? CANVAS_H : CANVAS_W);
+
+    function boxStyle(m) {
+      return { left: m.x + 'px', top: m.y + 'px', width: m.w + 'px', height: m.h + 'px' };
+    }
+    function typeName(t) {
+      return { time: '月历', word: '单词', memo: '底栏', image: '图片' }[t] || t;
+    }
+
+    // ---------- 图片编辑台 ----------
+    const preset = ref('single');
+    const imgW = ref(400), imgH = ref(216);
+    const imageItems = ref([]);
+    const fileInput = ref(null);
+    // 当前在图片编辑台编辑的画布图片模块（槽位会同步写入该模块的 preset/items/w/h）
+    const activeImageModuleId = ref('');
+    const imageModules = computed(() => modules.value.filter(m => m.type === 'image'));
+    const activeImageModule = computed(() =>
+      modules.value.find(m => m.type === 'image' && m.id === activeImageModuleId.value) || null);
+    const thumbCache = {}; // imageId -> 缩略图 URL（data URL 或 objectURL）
+
+    // ---------- 设置页 ----------
+    const settings = reactive({
+      qweather_key: '', qweather_host: '', qweather_city: '', qweather_city_name: '', tz_name: 'Asia/Shanghai', tz_offset_min: 480,
+      show_lunar: true, holiday: true,
+    });
+    const cityKeyword = ref('');
+    const cityResults = ref([]);
+    const cityMsg = ref('');
+    const cityReady = computed(() => !!(settings.qweather_key.trim() && settings.qweather_host.trim()));
+    const refreshPlan = reactive({ full_refresh_minutes: 1440, partial_before_full: 10, heartbeat_interval_sec: 300, word_switch_hours: [0,14] });
+    const wordHoursText = ref('0,14');
+    const newMemo = ref('');
+    const memos = ref([]);
+    const bundleFile = ref(null);
+    const bundleFileName = ref('');
+    const bundleBusy = ref(false);
+    const bundleMsg = ref('');
+    const bundleFileInput = ref(null);
+    const wordCount = ref(0);
+    const wordBusy = ref(false);
+    const wordMsg = ref('');
+    const wordFileInput = ref(null);
+    const devices = ref([]);
+
+    // ---------- 固件页 ----------
+    const firmwares = ref([]);
+    const fwDevices = ref([]);
+    const fwVersion = ref('');
+    const fwFile = ref(null);
+    const fwFileName = ref('');
+    const fwFileInput = ref(null);
+    const fwBusy = ref(false);
+    const fwMsg = ref('');
+    const fwCurrent = computed(() => firmwares.value.find(f => f.status === 'available') || null);
+    let fwTimer = null;
+
+    // ==================== API 封装 ====================
+    function basicHeader() {
+      const token = btoa(authUser.value + ':' + authPass.value);
+      return { 'Authorization': 'Basic ' + token, 'Content-Type': 'application/json' };
+    }
+    async function api(method, path, body, isForm) {
+      const opts = { method, headers: { 'Authorization': 'Basic ' + btoa(authUser.value + ':' + authPass.value) } };
+      if (!isForm) opts.headers['Content-Type'] = 'application/json';
+      if (body && !isForm) opts.body = JSON.stringify(body);
+      if (body && isForm) opts.body = body;
+      const res = await fetch(path, opts);
+      let data;
+      try { data = await res.json(); } catch (e) { data = null; }
+      if (!res.ok || (data && data.code !== 0)) {
+        const code = data ? data.code : res.status;
+        throw new Error((data && data.msg) || ('HTTP ' + res.status));
+      }
+      return data;
+    }
+    function toastShow(msg, type) {
+      toast.msg = msg; toast.type = type || 'ok'; toast.show = true;
+      setTimeout(() => { toast.show = false; }, 2600);
+    }
+
+    // ==================== 初始化 ====================
+    onMounted(async () => {
+      if (!authPass.value) {
+        const p = prompt('请输入管理后台密码（Basic Auth）：');
+        if (p !== null) { authPass.value = p; localStorage.setItem('epd_admin_pass', p); }
+      }
+      await bootstrap();
+      if (tab.value === 'firmware') {
+        if (!fwVersion.value) fwVersion.value = defaultFwVersion();
+        loadFirmware();
+      }
+    });
+
+    async function bootstrap() {
+      try {
+        await Promise.all([loadLayout(), loadSettings(), loadMemos(), loadDevices(), loadWordCount()]);
+        conn.value = 'ok'; connText.value = '已连接';
+      } catch (e) {
+        conn.value = 'err'; connText.value = '连接失败：' + e.message;
+      }
+    }
+
+    // ---------- 布局加载/保存 ----------
+    function layoutQuery() {
+      const q = 'orientation=' + orientation.value;
+      return deviceId.value ? (q + '&device_id=' + deviceId.value) : q;
+    }
+    async function loadLayout() {
+      try {
+        const data = await api('GET', '/api/v1/admin/layout?' + layoutQuery());
+        const mods = (data.data && data.data.modules) || [];
+        modules.value = mods.map(m => normalizeModule(m));
+        if (!modules.value.length) modules.value = defaultModules();
+        if (data.data && data.data.custom_layout) {
+          const key = 'epd_layout_custom_' + layoutQuery();
+          if (!sessionStorage.getItem(key)) {
+            sessionStorage.setItem(key, '1');
+            toastShow('当前不是每日单词默认分栏');
+          }
+        }
+        selected.value = null;
+        resetActiveImageModule();
+      } catch (e) {
+        toastShow('加载布局失败：' + e.message, 'err');
+      }
+    }
+    function normalizeModule(m) {
+      return {
+        id: m.id || m.type || 'mod',
+        type: m.type, x: m.x || 0, y: m.y || 0, w: m.w || 100, h: m.h || 40,
+        visible: m.visible !== false,
+        refresh: m.refresh || { mode: 'partial', interval_sec: 60, trigger: 'schedule' },
+        auto_hide_if_empty: m.auto_hide_if_empty,
+        preset: m.preset, snap: m.snap,
+        items: m.items || [],
+      };
+    }
+    function defaultModules() {
+      const lw = orientation.value === 'landscape';
+      const w = lw ? 800 : 480;
+      const h = lw ? 480 : 800;
+      const calH = lw ? 416 : 348;
+      const foot = 64;
+      return [
+        { id:'time', type:'time', x:0, y:0, w:lw?340:w, h:calH, visible:true, refresh:{mode:'partial',interval_sec:60,trigger:'schedule'} },
+        { id:'word', type:'word', x:lw?340:0, y:lw?0:calH, w:lw?460:w, h:lw?calH:(h-calH-foot), visible:true, refresh:{mode:'full',interval_sec:0,trigger:'schedule'} },
+        { id:'memo', type:'memo', x:0, y:h-foot, w:w, h:foot, visible:true, refresh:{mode:'partial',interval_sec:0,trigger:'event'}, auto_hide_if_empty:true },
+      ];
+    }
+    async function saveAll() {
+      saving.value = true;
+      try {
+        const body = { device_id: deviceId.value, orientation: orientation.value, modules: modules.value };
+        await api('PUT', '/api/v1/admin/layout', body);
+        toastShow('布局已保存，version 已更新');
+      } catch (e) {
+        toastShow('保存失败：' + e.message, 'err');
+      } finally {
+        saving.value = false;
+      }
+    }
+    function switchOrientation() {
+      loadLayout();
+    }
+
+    // ---------- 模块交互（拖拽/缩放/删除/吸附） ----------
+    function snap8(v) { return Math.round(v / 8) * 8; }
+    function selectModule(m) { selected.value = m; }
+
+    function addModule(type) {
+      const m = {
+        // 固件按固定 id（time/word/memo/image）定位模块：该类型首个模块直接用类型名，重复添加才加时间戳
+        id: modules.value.some(mm => mm.id === type) ? (type + '-' + Date.now()) : type,
+        type, x: 0, y: 0, w: 200, h: 100, visible: true,
+        refresh: { mode: 'partial', interval_sec: 60, trigger: 'schedule' },
+      };
+      if (type === 'time') {
+        m.w = orientation.value === 'landscape' ? 340 : screenW.value;
+        m.h = orientation.value === 'landscape' ? 416 : 348;
+      }
+      if (type === 'image') { m.w = 400; m.h = 216; m.preset = 'single'; m.refresh = { mode:'full', interval_sec:0, trigger:'event' }; }
+      if (type === 'word') {
+        m.x = orientation.value === 'landscape' ? 340 : 0;
+        m.y = orientation.value === 'landscape' ? 0 : 348;
+        m.w = orientation.value === 'landscape' ? 460 : screenW.value;
+        m.h = orientation.value === 'landscape' ? 416 : 388;
+        m.refresh = { mode:'full', interval_sec:0, trigger:'schedule' };
+      }
+      if (type === 'memo') {
+        m.w = screenW.value; m.h = 64; m.y = screenH.value - 64;
+        m.auto_hide_if_empty = true; m.refresh = { mode:'partial', interval_sec:0, trigger:'event' };
+      }
+      // 自动吸附：放在现有模块下方
+      let maxBottom = 0;
+      modules.value.forEach(mm => { const b = mm.y + mm.h; if (b > maxBottom) maxBottom = b; });
+      m.y = snap8(maxBottom + 8);
+      m.x = snap8(0);
+      modules.value.push(m);
+      selected.value = m;
+      toastShow('已添加 ' + typeName(type) + ' 模块');
+    }
+    function removeModule(m) {
+      modules.value = modules.value.filter(x => x !== m);
+      if (selected.value === m) selected.value = null;
+    }
+
+    function startDrag(ev, m) {
+      selectModule(m);
+      dragging.active = true; dragging.mod = m;
+      dragging.startX = ev.clientX; dragging.startY = ev.clientY;
+      dragging.origX = m.x; dragging.origY = m.y;
+      const onMove = (e) => {
+        const dx = e.clientX - dragging.startX, dy = e.clientY - dragging.startY;
+        let nx = dragging.origX + dx, ny = dragging.origY + dy;
+        // partial 模块 8px 吸附
+        if (m.refresh.mode === 'partial') { nx = snap8(nx); ny = snap8(ny); }
+        nx = Math.max(0, Math.min(nx, screenW.value - m.w));
+        ny = Math.max(0, Math.min(ny, screenH.value - m.h));
+        m.x = nx; m.y = ny;
+      };
+      const onUp = () => {
+        dragging.active = false;
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      };
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    }
+    function startResize(ev, m) {
+      selectModule(m);
+      resizing.active = true; resizing.mod = m;
+      resizing.startX = ev.clientX; resizing.startY = ev.clientY;
+      resizing.origW = m.w; resizing.origH = m.h;
+      const onMove = (e) => {
+        let nw = resizing.origW + (e.clientX - resizing.startX);
+        let nh = resizing.origH + (e.clientY - resizing.startY);
+        if (m.refresh.mode === 'partial') { nw = snap8(nw); nh = snap8(nh); }
+        nw = Math.max(16, Math.min(nw, screenW.value - m.x));
+        nh = Math.max(16, Math.min(nh, screenH.value - m.y));
+        m.w = nw; m.h = nh;
+      };
+      const onUp = () => {
+        resizing.active = false;
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+      };
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    }
+
+    // ---------- 图片编辑台 ----------
+    function emptySlot() {
+      return { img: '', rotate: 0, flip_h: false, flip_v: false, preview: null, missing: false };
+    }
+    function presetCount(key) {
+      const def = presets.find(p => p.key === key);
+      return def ? def.count : 1;
+    }
+    // 槽位规整：已有图片的槽位前移（保持紧凑，后端 Compose 按顺序填格子），再补空槽到 preset 的 count
+    function normalizeSlots(list) {
+      const n = presetCount(preset.value);
+      const filled = list.filter(s => s.img).slice(0, n);
+      while (filled.length < n) filled.push(emptySlot());
+      imageItems.value = filled;
+    }
+    // 把槽位写入当前选中的图片模块（草稿）：preset / items / w / h
+    function syncToModule() {
+      const m = activeImageModule.value;
+      if (!m) return;
+      m.preset = preset.value;
+      m.items = imageItems.value.filter(s => s.img).map(s => ({
+        img: s.img, rotate: s.rotate, flip_h: s.flip_h, flip_v: s.flip_v,
+      }));
+      const clamp = (v, max, cur) => {
+        const n = Math.round(Number(v));
+        if (!Number.isFinite(n) || n <= 0) return cur;
+        return Math.max(8, Math.min(n, max));
+      };
+      m.w = clamp(imgW.value, screenW.value, m.w);
+      m.h = clamp(imgH.value, screenH.value, m.h);
+      if (m.x + m.w > screenW.value) m.x = Math.max(0, screenW.value - m.w);
+      if (m.y + m.h > screenH.value) m.y = Math.max(0, screenH.value - m.h);
+      imgW.value = m.w; imgH.value = m.h;
+    }
+    // 从选中的图片模块回填 preset / 尺寸 / 槽位
+    function loadActiveModule() {
+      const m = activeImageModule.value;
+      if (!m) { preset.value = 'single'; normalizeSlots([]); return; }
+      preset.value = presets.some(p => p.key === m.preset) ? m.preset : 'single';
+      imgW.value = m.w; imgH.value = m.h;
+      normalizeSlots((m.items || []).map(it => ({
+        img: it.img, rotate: it.rotate || 0, flip_h: !!it.flip_h, flip_v: !!it.flip_v,
+        preview: thumbCache[it.img] || null, missing: false,
+      })));
+      imageItems.value.forEach(s => { if (s.img && !s.preview) loadThumb(s.img); });
+    }
+    // 默认选中第一个图片模块（没有则清空）
+    function resetActiveImageModule() {
+      const first = imageModules.value[0];
+      activeImageModuleId.value = first ? first.id : '';
+      loadActiveModule();
+    }
+    // 从服务器取原图作缩略图（带 Basic 鉴权，转 objectURL）
+    async function loadThumb(imageId) {
+      let url = null, missing = false;
+      try {
+        const res = await fetch('/api/v1/admin/image/' + encodeURIComponent(imageId) + '/file', {
+          headers: { 'Authorization': 'Basic ' + btoa(authUser.value + ':' + authPass.value) },
+        });
+        if (res.ok) url = URL.createObjectURL(await res.blob());
+        else missing = true;
+      } catch (e) { missing = true; }
+      if (url) thumbCache[imageId] = url;
+      imageItems.value.forEach(s => {
+        if (s.img !== imageId) return;
+        if (url) { s.preview = url; s.missing = false; } else if (missing) s.missing = true;
+      });
+    }
+    function choosePreset(key) {
+      preset.value = key;
+      normalizeSlots(imageItems.value);
+      syncToModule();
+    }
+    // 画布上选中图片模块 -> 图片编辑台跟随；模块被删/布局重载 -> 重置
+    watch(selected, (s) => {
+      if (s && s.type === 'image' && s.id !== activeImageModuleId.value) {
+        activeImageModuleId.value = s.id;
+        loadActiveModule();
+      }
+    });
+    watch(imageModules, (list) => {
+      if (!list.some(m => m.id === activeImageModuleId.value)) resetActiveImageModule();
+    });
+    // 画布上拖拽缩放图片模块后，同步尺寸输入框
+    watch(() => { const m = activeImageModule.value; return m ? m.w + 'x' + m.h : ''; }, () => {
+      const m = activeImageModule.value;
+      if (m) { imgW.value = m.w; imgH.value = m.h; }
+    });
+    function presetBlockStyle(b) {
+      // b = [x,y,w,h] 归一化 0..1
+      return {
+        left: (b[0]*100) + '%', top: (b[1]*100) + '%',
+        width: (b[2]*100) + '%', height: (b[3]*100) + '%',
+      };
+    }
+    function uploadImage() { fileInput.value.click(); }
+    function readAsDataURL(f) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => resolve(e.target.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(f);
+      });
+    }
+    async function onFileChosen(ev) {
+      const files = Array.from(ev.target.files || []);
+      ev.target.value = '';
+      if (!files.length) return;
+      if (!activeImageModule.value) { toastShow('请先选择要编辑的图片模块', 'err'); return; }
+      for (const f of files) {
+        // 先检查槽位，避免上传了却放不下
+        if (!imageItems.value.some(s => !s.img)) {
+          toastShow('当前预设槽位已满，请先删除图片或切换预设', 'err');
+          break;
+        }
+        const fd = new FormData();
+        fd.append('file', f);
+        try {
+          const data = await api('POST', '/api/v1/admin/image', fd, true);
+          const imageId = data.data.image_id;
+          const dataUrl = await readAsDataURL(f);
+          thumbCache[imageId] = dataUrl;
+          const slot = imageItems.value.find(s => !s.img);
+          if (slot) { slot.img = imageId; slot.preview = dataUrl; slot.missing = false; }
+          syncToModule();
+        } catch (e) {
+          toastShow('上传失败：' + e.message, 'err');
+        }
+      }
+    }
+    // 删除槽位里的图片：同时删除服务器上的原图；并从所有图片模块的草稿 items 中移除
+    async function deleteItem(idx) {
+      const it = imageItems.value[idx];
+      if (!it || !it.img) return;
+      const id = it.img;
+      if (!it.missing) {
+        if (!confirm('将从服务器彻底删除这张图片，其他引用它的布局会失去该图，确定吗？')) return;
+        try {
+          await api('DELETE', '/api/v1/admin/image/' + encodeURIComponent(id));
+        } catch (e) {
+          toastShow('删除失败：' + e.message, 'err');
+          return;
+        }
+      }
+      modules.value.forEach(m => {
+        if (m.type === 'image' && m.items) m.items = m.items.filter(x => x.img !== id);
+      });
+      delete thumbCache[id];
+      normalizeSlots(imageItems.value.filter(s => s.img !== id));
+      syncToModule();
+      toastShow('图片已删除');
+    }
+    function thumbStyle(it) {
+      let t = '';
+      if (it.rotate) t += 'rotate(' + it.rotate + 'deg) ';
+      t += 'scaleX(' + (it.flip_h ? -1 : 1) + ') scaleY(' + (it.flip_v ? -1 : 1) + ')';
+      return { transform: t };
+    }
+    function rotateItem(idx, deg) {
+      const it = imageItems.value[idx];
+      it.rotate = ((it.rotate + deg) % 360 + 360) % 360;
+      syncToModule();
+    }
+    function flipItem(idx, key) {
+      const it = imageItems.value[idx];
+      it[key] = !it[key];
+      syncToModule();
+    }
+
+    // ---------- 设置页 ----------
+    async function loadSettings() {
+      const data = await api('GET', '/api/v1/admin/settings');
+      const d = data.data || {};
+      settings.qweather_key = d.qweather_key || '';
+      settings.qweather_host = d.qweather_host || '';
+      settings.qweather_city = d.qweather_city || '';
+      settings.qweather_city_name = d.qweather_city_name || '';
+      cityKeyword.value = settings.qweather_city_name;
+      settings.tz_name = d.tz_name || 'Asia/Shanghai';
+      settings.tz_offset_min = d.tz_offset_min !== undefined ? parseInt(d.tz_offset_min) : 480;
+      settings.show_lunar = d.show_lunar === 'true' || d.show_lunar === true;
+      settings.holiday = d.holiday === 'true' || d.holiday === true;
+    }
+    async function saveSettings() {
+      const body = {
+        qweather_key: settings.qweather_key,
+        qweather_host: settings.qweather_host,
+        qweather_city: settings.qweather_city,
+        qweather_city_name: settings.qweather_city_name,
+        tz_name: settings.tz_name,
+        tz_offset_min: String(settings.tz_offset_min),
+        show_lunar: String(settings.show_lunar),
+        holiday: String(settings.holiday),
+      };
+      try {
+        await api('PUT', '/api/v1/admin/settings', body);
+        toastShow('设置已保存（时区变更将触发 version+1）');
+      } catch (e) {
+        toastShow('保存失败：' + e.message, 'err');
+      }
+    }
+    // 城市搜索（防抖）
+    let citySearchTimer = null;
+    function searchCity() {
+      const kw = cityKeyword.value.trim();
+      cityMsg.value = '';
+      if (!cityReady.value) { cityResults.value = []; return; }
+      // 内容等于已选城市的展示名时不重复搜索（避免聚焦即触发）
+      if (!kw || kw === settings.qweather_city_name) { cityResults.value = []; return; }
+      clearTimeout(citySearchTimer);
+      citySearchTimer = setTimeout(async () => {
+        try {
+          // 用表单当前的 key/host 搜索，无需先保存设置
+          const data = await api('POST', '/api/v1/admin/weather/city/search', {
+            q: kw, key: settings.qweather_key.trim(), host: settings.qweather_host.trim(),
+          });
+          cityResults.value = (data.data && data.data.cities) || [];
+          if (!cityResults.value.length) cityMsg.value = '没有找到匹配的城市，换个关键字试试。';
+        } catch (e) {
+          cityResults.value = [];
+          cityMsg.value = '城市搜索失败：' + e.message;
+        }
+      }, 300);
+    }
+    // 失焦：隐藏候选；未选择新城市时恢复已选城市名
+    function cityBlur() {
+      cityResults.value = [];
+      if (cityKeyword.value.trim() !== settings.qweather_city_name) {
+        cityKeyword.value = settings.qweather_city_name;
+      }
+    }
+    function pickCity(c) {
+      const name = c.name + (c.adm1 ? ' ' + c.adm1 : '');
+      settings.qweather_city = c.id;
+      settings.qweather_city_name = name;
+      cityKeyword.value = name;
+      cityResults.value = [];
+      cityMsg.value = '';
+      toastShow('已选择城市：' + name + '，请点击保存设置');
+    }
+    async function loadMemos() {
+      const data = await api('GET', '/api/v1/admin/memo');
+      memos.value = (data.data && data.data.memos) || [];
+    }
+    async function addMemo() {
+      if (!newMemo.value.trim()) return;
+      try {
+        await api('POST', '/api/v1/admin/memo', { text: newMemo.value.trim(), device_id: deviceId.value });
+        newMemo.value = '';
+        await loadMemos();
+        toastShow('备忘已添加');
+      } catch (e) { toastShow('添加失败：' + e.message, 'err'); }
+    }
+    async function deleteMemo(m) {
+      try {
+        await api('DELETE', '/api/v1/admin/memo/' + m.ID);
+        await loadMemos();
+        toastShow('备忘已删除');
+      } catch (e) { toastShow('删除失败：' + e.message, 'err'); }
+    }
+    // ---------- 画面预览 ----------
+    const preview = reactive({ show: false, loading: false, err: '', warnings: [], meta: '', draft: true });
+    const previewCanvas = ref(null);
+    // 取拼合图 PNG（带 Basic 鉴权，转 ImageBitmap）
+    async function fetchPreviewImage(m) {
+      const id = m.data && m.data.image_id;
+      if (!id) return null;
+      const res = await fetch('/api/v1/admin/preview/image/' + id + '?w=' + m.w + '&h=' + m.h, {
+        headers: { 'Authorization': 'Basic ' + btoa(authUser.value + ':' + authPass.value) },
+      });
+      if (!res.ok) return null;
+      return await createImageBitmap(await res.blob());
+    }
+    // useDraft=true：用画布上未保存的草稿布局；false：用已保存的布局（设备实际会看到的）
+    async function openPreview(useDraft) {
+      preview.show = true; preview.loading = true; preview.err = ''; preview.warnings = [];
+      preview.draft = useDraft;
+      preview.meta = useDraft ? '（当前画布草稿，未保存）' : '（已保存的布局与设置）';
+      try {
+        const body = { device_id: deviceId.value, orientation: orientation.value };
+        if (useDraft) body.modules = modules.value;
+        const data = await api('POST', '/api/v1/admin/preview', body);
+        const state = data.data;
+        const images = {};
+        for (const m of (state.modules || [])) {
+          if (m.type === 'image' && m.visible) {
+            try { const bmp = await fetchPreviewImage(m); if (bmp) images[m.id] = bmp; } catch (e) { /* 图片失败不阻断 */ }
+          }
+        }
+        await nextTick();
+        preview.warnings = EpdPreview.render(previewCanvas.value, state, images);
+      } catch (e) {
+        preview.err = e.message;
+      } finally {
+        preview.loading = false;
+      }
+    }
+
+    // ---------- 词库 ----------
+    async function loadWordCount() {
+      try {
+        const data = await api('GET', '/api/v1/admin/words');
+        wordCount.value = (data.data && data.data.count) || 0;
+      } catch (e) { /* 统计失败不阻断页面 */ }
+    }
+    function wordResultText(d) {
+      return '成功导入 ' + d.imported + ' / ' + d.input + ' 条，词库现有 ' + d.count + ' 个单词。';
+    }
+    async function importCet4() {
+      wordBusy.value = true; wordMsg.value = '';
+      try {
+        const data = await api('POST', '/api/v1/admin/words/import?preset=cet4');
+        wordCount.value = data.data.count;
+        wordMsg.value = wordResultText(data.data);
+        toastShow('四级词库导入完成');
+      } catch (e) { wordMsg.value = '导入失败：' + e.message; toastShow('导入失败：' + e.message, 'err'); }
+      finally { wordBusy.value = false; }
+    }
+    async function onWordFile(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+      wordBusy.value = true; wordMsg.value = '';
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const data = await api('POST', '/api/v1/admin/words/import', fd, true);
+        wordCount.value = data.data.count;
+        wordMsg.value = wordResultText(data.data);
+        toastShow('词表导入完成');
+      } catch (e) { wordMsg.value = '导入失败：' + e.message; toastShow('导入失败：' + e.message, 'err'); }
+      finally { wordBusy.value = false; }
+    }
+    function onBundleFile(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      bundleFile.value = file || null;
+      bundleFileName.value = file ? file.name : '';
+    }
+    async function uploadBundle() {
+      if (!bundleFile.value) return;
+      if (!confirm('用「' + bundleFile.value.name + '」覆盖当前的单词、设备、设置、图片和固件？')) return;
+      bundleBusy.value = true; bundleMsg.value = '';
+      try {
+        const fd = new FormData();
+        fd.append('file', bundleFile.value);
+        const data = await api('POST', '/api/v1/admin/bundle', fd, true);
+        const d = data.data || {};
+        bundleMsg.value = '已导入 ' + d.words + ' 个单词、' + d.devices + ' 台设备、' + d.images + ' 张图片、' + d.firmware + ' 个固件。';
+        if (d.missing) bundleMsg.value += ' 有 ' + d.missing + ' 个文件在压缩包里没找到。';
+        toastShow('数据包已导入');
+        bundleFile.value = null;
+        bundleFileName.value = '';
+        if (bundleFileInput.value) bundleFileInput.value.value = '';
+        await bootstrap();
+      } catch (e) {
+        bundleMsg.value = e.message;
+        toastShow(e.message, 'err');
+      } finally { bundleBusy.value = false; }
+    }
+    async function loadDevices() {
+      const data = await api('GET', '/api/v1/admin/device');
+      devices.value = (data.data && data.data.devices) || [];
+    }
+    async function refreshDevice(d) {
+      try {
+        const data = await api('PUT', '/api/v1/admin/device/' + d.ID + '/refresh');
+        await loadDevices();
+        toastShow('已触发刷新，version → v' + data.data.version);
+      } catch (e) { toastShow('刷新失败：' + e.message, 'err'); }
+    }
+    async function deleteDevice(d) {
+      if (!confirm('确认删除设备「' + (d.Name || d.ID) + '」？删除将吊销其 token。')) return;
+      try {
+        await api('DELETE', '/api/v1/admin/device/' + d.ID);
+        await loadDevices();
+        toastShow('设备已删除');
+      } catch (e) { toastShow('删除失败：' + e.message, 'err'); }
+    }
+
+    function defaultFwVersion() {
+      const d = new Date();
+      const p = (n) => String(n).padStart(2, '0');
+      return 'dev-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+    }
+    function fwSizeText(n) {
+      if (!n) return '';
+      if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(2) + ' MB';
+      return Math.round(n / 1024) + ' KB';
+    }
+    function fwStageText(s) {
+      return { download: '下载中', verify: '校验', write: '写入', reboot: '重启', success: '成功', failed: '失败' }[s] || '空闲';
+    }
+    function fwRunningText(d) {
+      if (!d.running_sha256) return '—';
+      const short = d.running_sha256.slice(0, 12);
+      if (d.running_label && d.running_label !== '未登记') return d.running_label;
+      if (d.running_label === '未登记') return '未登记 ' + short;
+      return short;
+    }
+    function stopFwPoll() {
+      if (fwTimer) { clearInterval(fwTimer); fwTimer = null; }
+    }
+    function armFwPoll() {
+      const hot = fwDevices.value.some(d => ['download', 'verify', 'write', 'reboot'].indexOf(d.stage) >= 0);
+      if (tab.value === 'firmware' && hot && !fwTimer) {
+        fwTimer = setInterval(loadFirmware, 2000);
+      }
+      if (!hot) stopFwPoll();
+    }
+    async function loadFirmware() {
+      try {
+        const data = await api('GET', '/api/v1/admin/firmware');
+        firmwares.value = (data.data && data.data.firmwares) || [];
+        fwDevices.value = (data.data && data.data.devices) || [];
+        armFwPoll();
+      } catch (e) {
+        fwMsg.value = '读取固件列表失败：' + e.message;
+      }
+    }
+    function onFwFile(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      fwFile.value = file || null;
+      fwFileName.value = file ? file.name : '';
+    }
+    async function uploadFirmware() {
+      if (!fwFile.value) return;
+      fwBusy.value = true; fwMsg.value = '';
+      try {
+        const fd = new FormData();
+        if (fwVersion.value.trim()) fd.append('version', fwVersion.value.trim());
+        fd.append('file', fwFile.value);
+        const data = await api('POST', '/api/v1/admin/firmware', fd, true);
+        fwMsg.value = '已发布 ' + data.data.version;
+        toastShow('固件已发布');
+        fwFile.value = null;
+        fwFileName.value = '';
+        if (fwFileInput.value) fwFileInput.value.value = '';
+        fwVersion.value = defaultFwVersion();
+        await loadFirmware();
+      } catch (e) {
+        fwMsg.value = e.message;
+        toastShow(e.message, 'err');
+      } finally { fwBusy.value = false; }
+    }
+    async function stopFirmware() {
+      if (!fwCurrent.value) return;
+      if (!confirm('停止发布「' + fwCurrent.value.version + '」？设备将不再升级到这一版。')) return;
+      fwBusy.value = true;
+      try {
+        await api('PUT', '/api/v1/admin/firmware/' + encodeURIComponent(fwCurrent.value.version) + '/status', { status: 'disabled', forced: false });
+        toastShow('已停止发布');
+        await loadFirmware();
+      } catch (e) { toastShow('停止失败：' + e.message, 'err'); }
+      finally { fwBusy.value = false; }
+    }
+    watch(tab, (t) => {
+      const next = '#' + t;
+      if (location.hash !== next) history.replaceState(null, '', next);
+      stopFwPoll();
+      if (t === 'firmware') {
+        if (!fwVersion.value) fwVersion.value = defaultFwVersion();
+        loadFirmware();
+      }
+    });
+
+    return {
+      tab, conn, connText, saving, toast,
+      orientation, deviceId, modules, selected, canvasStyle, screenW, screenH,
+      boxStyle, typeName, loadLayout, saveAll, switchOrientation,
+      addModule, removeModule, startDrag, startResize, selectModule,
+      presets, preset, imgW, imgH, imageItems, fileInput,
+      activeImageModuleId, imageModules, loadActiveModule, syncToModule,
+      choosePreset, presetBlockStyle, uploadImage, onFileChosen, thumbStyle,
+      rotateItem, flipItem, deleteItem,
+      settings, refreshPlan, wordHoursText, newMemo, memos, devices,
+      saveSettings, addMemo, deleteMemo, refreshDevice, deleteDevice,
+      cityKeyword, cityResults, searchCity, pickCity, cityBlur, cityMsg, cityReady,
+      wordCount, wordBusy, wordMsg, wordFileInput, importCet4, onWordFile,
+      bundleFile, bundleFileName, bundleBusy, bundleMsg, bundleFileInput, onBundleFile, uploadBundle,
+      firmwares, fwDevices, fwVersion, fwFile, fwFileName, fwFileInput, fwBusy, fwMsg, fwCurrent,
+      fwSizeText, fwStageText, fwRunningText, onFwFile, uploadFirmware, stopFirmware,
+      preview, previewCanvas, openPreview,
+    };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>

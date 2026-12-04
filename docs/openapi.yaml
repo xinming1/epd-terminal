@@ -1,0 +1,836 @@
+openapi: 3.0.3
+info:
+  title: 墨水屏信息终端 API
+  version: 1.0.0
+  description: >
+    墨水屏信息终端服务端接口契约（唯一事实源）。鉴权：管理后台写接口 Basic Auth，
+    设备接口 Bearer token。统一响应 { code, msg, data }。
+servers:
+  - url: http://localhost:8080
+    description: 内网服务端（NAS）
+
+tags:
+  - name: device
+    description: 墨水屏设备接口（Bearer）
+  - name: admin
+    description: 管理后台接口（Basic）
+  - name: firmware
+    description: 固件 OTA 接口
+
+paths:
+  # ============ Device ============
+  /api/v1/device/state:
+    get:
+      tags: [device]
+      summary: 拉取完整展示数据（含 ETag/304）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: If-None-Match
+          in: header
+          schema: { type: string }
+          description: 若与当前 version 的 ETag 一致，返回 304
+      responses:
+        '200':
+          description: 完整 state
+          headers:
+            ETag:
+              schema: { type: string }
+              description: "\"<version>\""
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StateResponse'
+        '304':
+          description: 未变更
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/DeviceNotRegistered'
+        '502':
+          $ref: '#/components/responses/UpstreamError'
+
+  /api/v1/device/version:
+    get:
+      tags: [device]
+      summary: 轻量版本检查（仅返回 version）
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 版本号
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, msg, data]
+                properties:
+                  code: { type: integer, example: 0 }
+                  msg: { type: string, example: ok }
+                  data:
+                    type: object
+                    required: [version]
+                    properties:
+                      version: { type: integer }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/DeviceNotRegistered'
+
+  /api/v1/device/heartbeat:
+    post:
+      tags: [device]
+      summary: 上报心跳，响应含 version + firmware
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rssi: { type: integer, example: -45 }
+                battery: { type: integer, example: 85 }
+                ip: { type: string, example: 192.168.1.10 }
+      responses:
+        '200':
+          description: 心跳响应
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, msg, data]
+                properties:
+                  code: { type: integer, example: 0 }
+                  msg: { type: string, example: ok }
+                  data:
+                    type: object
+                    required: [version, firmware]
+                    properties:
+                      version: { type: integer }
+                      firmware:
+                        $ref: '#/components/schemas/FirmwareInfo'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/DeviceNotRegistered'
+
+  /api/v1/device/image/{id}:
+    get:
+      tags: [device]
+      summary: 下载三色位图（二进制）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 三色位图二进制（双平面 raw）
+          headers:
+            ETag:
+              schema: { type: string }
+              description: 内容 MD5
+            Content-Length:
+              schema: { type: integer }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ============ Admin: layout ============
+  /api/v1/admin/layout:
+    get:
+      tags: [admin]
+      summary: 读当前布局
+      security: [{ basicAuth: [] }]
+      responses:
+        '200':
+          description: 布局 JSON
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [admin]
+      summary: 写布局（触发 bumpVersion）
+      security: [{ basicAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                layout: { type: object }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ============ Admin: memo ============
+  /api/v1/admin/memo:
+    get:
+      tags: [admin]
+      summary: 备忘列表
+      security: [{ basicAuth: [] }]
+      responses:
+        '200':
+          description: 列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [admin]
+      summary: 新增/更新备忘
+      security: [{ basicAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: string }
+                text: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/admin/memo/{id}:
+    delete:
+      tags: [admin]
+      summary: 删除备忘
+      security: [{ basicAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ============ Admin: image ============
+  /api/v1/admin/image:
+    get:
+      tags: [admin]
+      summary: 图片列表
+      security: [{ basicAuth: [] }]
+      responses:
+        '200':
+          description: 列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [admin]
+      summary: 上传图片（幂等，MD5 去重；支持 JPEG/PNG/GIF/WebP/BMP，JPEG 按 EXIF 方向自动校正，透明按白底）
+      description: |
+        无法解码的格式（如 HEIC）返回 400（`unsupported image format`）；
+        像素数（宽×高）超过 6400 万返回 400（`image too large`）。
+      security: [{ basicAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 上传结果（含 image_id）
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/admin/image/{id}:
+    delete:
+      tags: [admin]
+      summary: 删除图片（同时删除磁盘上的原图文件；已被布局引用的图片拼合会失败并隐藏模块）
+      security: [{ basicAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/admin/image/{id}/file:
+    get:
+      tags: [admin]
+      summary: 读取上传的原图（图片编辑台缩略图回填）
+      security: [{ basicAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 原图二进制（Content-Type 按内容嗅探，如 image/png、image/jpeg）
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ============ Admin: settings ============
+  /api/v1/admin/settings:
+    get:
+      tags: [admin]
+      summary: 读系统设置
+      security: [{ basicAuth: [] }]
+      responses:
+        '200':
+          description: 设置
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [admin]
+      summary: 写设置（天气Key/Host/城市/时区/农历开关）
+      security: [{ basicAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                qweather_key: { type: string }
+                qweather_host: { type: string }
+                qweather_city: { type: string }
+                tz_name: { type: string }
+                show_lunar: { type: boolean }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ============ Admin: device ============
+  /api/v1/admin/device:
+    get:
+      tags: [admin]
+      summary: 设备列表
+      security: [{ basicAuth: [] }]
+      responses:
+        '200':
+          description: 列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/admin/device/{id}:
+    put:
+      tags: [admin]
+      summary: 设备别名/朝向
+      security: [{ basicAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                orientation: { type: string, enum: [landscape, portrait] }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [admin]
+      summary: 删除设备 = 吊销 token
+      security: [{ basicAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/admin/device/{id}/refresh:
+    put:
+      tags: [admin]
+      summary: 手动触发刷新（bumpVersion）
+      security: [{ basicAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ============ Firmware ============
+  /api/v1/admin/firmware:
+    get:
+      tags: [firmware]
+      summary: 固件列表
+      security: [{ basicAuth: [] }]
+      responses:
+        '200':
+          description: 列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [firmware]
+      summary: 上传固件（multipart，算 size+sha256）
+      security: [{ basicAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                version: { type: string }
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: 上传结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/v1/admin/firmware/{version}/status:
+    put:
+      tags: [firmware]
+      summary: 启用/停用/强制
+      security: [{ basicAuth: [] }]
+      parameters:
+        - name: version
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [available, disabled] }
+                forced: { type: boolean }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/device/firmware/part:
+    get:
+      tags: [firmware]
+      summary: 分片下载（offset/len，默认 4096，幂等可断点续传）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: version
+          in: query
+          required: true
+          schema: { type: string }
+        - name: offset
+          in: query
+          required: true
+          schema: { type: integer }
+        - name: len
+          in: query
+          schema: { type: integer, default: 4096 }
+      responses:
+        '200':
+          description: 分片二进制
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/device/firmware/result:
+    post:
+      tags: [firmware]
+      summary: 上报升级结果
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version: { type: string }
+                stage: { type: string, enum: [download, verify, write, reboot, success, failed] }
+                error: { type: string }
+      responses:
+        '200':
+          description: 记录成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: 设备 token（Bearer）
+    basicAuth:
+      type: http
+      scheme: basic
+      description: 管理后台 Basic Auth
+
+  responses:
+    Unauthorized:
+      description: 未授权（40100）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example: { code: 40100, msg: unauthorized, data: null }
+    DeviceNotRegistered:
+      description: 设备未注册（40401）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example: { code: 40401, msg: device not registered, data: null }
+    NotFound:
+      description: 资源不存在（40400）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example: { code: 40400, msg: not found, data: null }
+    BadRequest:
+      description: 参数错误（40001）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example: { code: 40001, msg: bad request, data: null }
+    Conflict:
+      description: 冲突（40900）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example: { code: 40900, msg: conflict, data: null }
+    UpstreamError:
+      description: 上游服务失败（50001）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+          example: { code: 50001, msg: upstream error, data: null }
+
+  schemas:
+    Envelope:
+      type: object
+      required: [code, msg]
+      properties:
+        code: { type: integer }
+        msg: { type: string }
+        data: {}
+
+    ErrorEnvelope:
+      type: object
+      required: [code, msg]
+      properties:
+        code: { type: integer }
+        msg: { type: string }
+        data: { type: [object, 'null'] }
+
+    FirmwareInfo:
+      type: object
+      required: [available, version, size, sha256, forced]
+      properties:
+        available: { type: boolean }
+        version: { type: string }
+        size: { type: integer }
+        sha256: { type: string }
+        forced: { type: boolean }
+
+    Refresh:
+      type: object
+      required: [mode, interval_sec, trigger]
+      properties:
+        mode: { type: string, enum: [full, partial, none] }
+        interval_sec: { type: integer, minimum: 0 }
+        trigger: { type: string, enum: [schedule, event, none] }
+
+    StateResponse:
+      type: object
+      required: [version, screen, time, time_bar, refresh_plan, modules]
+      properties:
+        version: { type: integer }
+        screen:
+          type: object
+          required: [width, height, colors, orientation]
+          properties:
+            width: { type: integer }
+            height: { type: integer }
+            colors: { type: integer }
+            orientation: { type: string, enum: [landscape, portrait] }
+        time:
+          type: object
+          required: [server_utc, tz_offset_min, tz_name]
+          properties:
+            server_utc: { type: string, format: date-time }
+            tz_offset_min: { type: integer }
+            tz_name: { type: string }
+        time_bar:
+          type: object
+          required: [visible, show_weather, show_lunar, holiday_enabled]
+          properties:
+            visible: { type: boolean }
+            show_weather: { type: boolean }
+            show_lunar: { type: boolean }
+            holiday_enabled: { type: boolean }
+        refresh_plan:
+          type: object
+          required: [full_refresh_minutes, partial_before_full, word_switch_hours, heartbeat_interval_sec, deep_sleep_enabled]
+          properties:
+            full_refresh_minutes: { type: integer }
+            partial_before_full: { type: integer }
+            word_switch_hours:
+              type: array
+              items: { type: integer }
+            heartbeat_interval_sec: { type: integer }
+            deep_sleep_enabled: { type: boolean }
+        modules:
+          type: array
+          items:
+            $ref: '#/components/schemas/Module'
+
+    Module:
+      type: object
+      required: [id, type, x, y, w, h, visible, refresh]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [time, word, memo, image] }
+        x: { type: integer }
+        y: { type: integer }
+        w: { type: integer }
+        h: { type: integer }
+        visible: { type: boolean }
+        refresh:
+          $ref: '#/components/schemas/Refresh'
+        auto_hide_if_empty: { type: boolean }
+        preset: { type: string }
+        snap:
+          type: object
+          properties:
+            enabled: { type: boolean }
+            gap: { type: integer }
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImageItem'
+        data:
+          $ref: '#/components/schemas/ModuleData'
+
+    ImageItem:
+      type: object
+      required: [img, rotate, flip_h, flip_v]
+      properties:
+        img: { type: string }
+        rotate: { type: integer }
+        flip_h: { type: boolean }
+        flip_v: { type: boolean }
+
+    ModuleData:
+      oneOf:
+        - $ref: '#/components/schemas/TimeData'
+        - $ref: '#/components/schemas/WordData'
+        - $ref: '#/components/schemas/MemoData'
+        - $ref: '#/components/schemas/ImageData'
+
+    TimeData:
+      type: object
+      required: [date, weekday, weather_summary]
+      properties:
+        date: { type: string }
+        weekday: { type: string }
+        lunar: { type: string }
+        holiday: { type: string }
+        weather_summary:
+          type: object
+          required: [temp, text, code]
+          properties:
+            temp: { type: string }
+            text: { type: string }
+            code: { type: string }
+
+    WordData:
+      type: object
+      required: [period, words]
+      properties:
+        period: { type: string, enum: [am, pm] }
+        words:
+          type: array
+          maxItems: 5
+          description: >-
+            单词列表（从上到下依次排布）：当前时段新词，其后当天另一时段新词（下午带上午词），
+            再其后是到期复习词；按词 id 去重。设备按实际折行高度逐条放置，放不下的整条不画。
+          items:
+            $ref: '#/components/schemas/WordItem'
+        today:
+          deprecated: true
+          nullable: true
+          description: 兼容字段（旧固件）：当前时段新词。新固件读 words。
+          $ref: '#/components/schemas/WordEntry'
+        review:
+          deprecated: true
+          nullable: true
+          description: 兼容字段（旧固件）：列表中的第一个复习词。新固件读 words。
+          $ref: '#/components/schemas/WordEntry'
+
+    WordItem:
+      allOf:
+        - $ref: '#/components/schemas/WordEntry'
+        - type: object
+          required: [kind]
+          properties:
+            kind: { type: string, enum: [new, review] }
+
+    WordEntry:
+      type: object
+      required: [word, phonetic, pos, meaning, example]
+      properties:
+        word: { type: string }
+        phonetic: { type: string }
+        pos: { type: string }
+        meaning: { type: string }
+        meaning_en: { type: string }
+        example:
+          type: object
+          required: [en, zh]
+          properties:
+            en: { type: string }
+            zh: { type: string }
+
+    MemoData:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string }
+
+    ImageData:
+      type: object
+      required: [image_id, image_url]
+      properties:
+        image_id: { type: string }
+        image_url: { type: string }

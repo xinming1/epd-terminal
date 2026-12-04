@@ -1,0 +1,23 @@
+# 固件编译产物（Arduino 构建目录，体积大且可重新生成）
+epd-firmware/build/
+*.elf
+*.map
+
+# 服务端运行数据与 NAS 迁移包（见 server/.gitignore）
+server/data/
+server/dist/
+
+# 密钥与环境变量（只提交 .env.example）
+.env
+
+# 词库扩充缓存
+server/scripts/enrich_cet4/cache/
+
+# 本地 Agent 记忆
+.workbuddy/
+
+# 系统 / 编辑器
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

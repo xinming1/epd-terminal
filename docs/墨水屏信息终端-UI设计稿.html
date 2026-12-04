@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>墨水屏信息终端 · UI 设计稿（评审）</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --panel:#ffffff; --border:#e3e6ea; --line:#d0d4da;
+    --text:#1f2329; --muted:#8a919c; --accent:#2f6fed; --accent-soft:#eaf1ff;
+    --ink-bg:#f2f1ec; --ink-black:#1a1a1a; --ink-red:#c0392b; --ink-gray:#c9c7c0;
+    --chip-bg:#f0f1f3; --danger:#d64545; --danger-soft:#fdeaea;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg); color:var(--text); line-height:1.6;}
+  .page{max-width:1240px; margin:0 auto; padding:32px 24px 64px;}
+  header.top h1{font-size:24px; margin:0 0 6px;}
+  header.top p{color:var(--muted); margin:0 0 4px; font-size:14px;}
+  .badge{display:inline-block; background:var(--accent-soft); color:var(--accent);
+    font-size:12px; padding:2px 10px; border-radius:20px; margin-right:8px;}
+  .badge.new{background:var(--danger-soft); color:var(--danger);}
+  h2.section{font-size:18px; margin:40px 0 8px; padding-left:12px; border-left:4px solid var(--accent);}
+  .sub{color:var(--muted); font-size:13px; margin:0 0 16px;}
+  .grid{display:grid; gap:16px;}
+  .cols-2{grid-template-columns:1.05fr .95fr;}
+  @media(max-width:900px){.cols-2{grid-template-columns:1fr;}}
+  .card{background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:18px;}
+  .card h3{font-size:15px; margin:0 0 12px; display:flex; align-items:center; gap:8px;}
+  .dot{width:8px; height:8px; border-radius:50%; background:var(--accent);}
+
+  .toolbar{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; align-items:center;}
+  .btn{background:var(--accent); color:#fff; border:none; padding:8px 14px; border-radius:8px; font-size:13px; cursor:pointer;}
+  .btn.ghost{background:#fff; color:var(--text); border:1px solid var(--border);}
+  .btn.danger{background:var(--danger); color:#fff;}
+
+  .canvas{background:var(--ink-bg); border:1px solid var(--line); border-radius:10px;
+    position:relative; height:340px; overflow:hidden;}
+  .m{position:absolute; border:1.5px solid var(--accent); border-radius:8px;
+    background:rgba(255,255,255,.78); padding:8px 10px; font-size:12px; z-index:1; overflow:hidden;}
+  .m.sel{box-shadow:0 0 0 3px rgba(47,111,237,.18);}
+  .m .tag{font-weight:600; color:var(--accent); font-size:12px;}
+  .m .freq{position:absolute; top:6px; right:6px; font-size:10px; color:var(--muted);
+    background:var(--chip-bg); padding:1px 6px; border-radius:8px;}
+  .m .desc{margin-top:6px; color:var(--muted); font-size:10px; line-height:1.35;}
+  .m .resizer{position:absolute; right:0; bottom:0; width:14px; height:14px; cursor:se-resize;
+    background:var(--accent); clip-path:polygon(100% 0,100% 100%,0 100%); border-radius:0 0 6px 0;}
+  .m .del{position:absolute; top:4px; left:6px; width:16px; height:16px; border-radius:50%;
+    background:var(--danger); color:#fff; font-size:10px; line-height:16px; text-align:center; cursor:pointer; display:none;}
+  .m.sel .del{display:block;}
+  .m .lock{position:absolute; top:6px; right:6px; font-size:10px; color:var(--muted);}
+  .m.time-bar{background:rgba(255,255,255,.55); border-color:var(--muted);}
+  .m.time-bar .lock{display:block;}
+
+  .canvas-hint{display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; font-size:12px; color:var(--muted);}
+  .canvas-hint span{display:flex; align-items:center; gap:5px;}
+  .hsw{width:11px; height:11px; display:inline-block; border-radius:2px; border:1px solid var(--line);}
+  .hsw.se{background:var(--accent);}
+  .hsw.del{background:var(--danger);}
+  .hsw.lock{background:var(--chip-bg); border-style:dashed;}
+
+  .props{margin-top:16px;}
+  .prop-row{display:flex; align-items:center; gap:12px; padding:8px 0; border-bottom:1px solid var(--border); font-size:13px;}
+  .prop-row:last-child{border-bottom:none;}
+  .prop-label{width:120px; color:var(--muted); flex-shrink:0;}
+  input[type=text], input[type=number], select{
+    border:1px solid var(--line); border-radius:6px; padding:6px 10px; font-size:13px; background:#fff;}
+  input[type=number]{width:72px;}
+  .mini-grid{display:flex; gap:8px; flex-wrap:wrap;}
+  .freq-chip{border:1px solid var(--line); border-radius:16px; padding:4px 12px; font-size:12px; cursor:pointer; background:#fff;}
+  .freq-chip.on{background:var(--accent); color:#fff; border-color:var(--accent);}
+  .freq-chip.danger{color:var(--danger); border-color:var(--danger);}
+  .freq-chip.danger.on{background:var(--danger); color:#fff;}
+
+  .templates{display:flex; gap:10px; flex-wrap:wrap; margin:16px 0 4px;}
+  .tpl{flex:1; min-width:140px; border:1px solid var(--border); border-radius:10px; padding:10px 12px; cursor:pointer; background:#fff;}
+  .tpl.on{border-color:var(--accent); box-shadow:0 0 0 2px rgba(47,111,237,.15);}
+  .tpl .tname{font-size:13px; font-weight:600;}
+  .tpl .tthumb{margin-top:6px; height:64px; border-radius:6px; background:var(--ink-bg); position:relative; overflow:hidden;}
+  .tpl .tthumb .blk{position:absolute; background:rgba(47,111,237,.22); border:1px solid var(--accent); border-radius:3px;}
+
+  /* ===== 墨水屏通用 ===== */
+  .screen-wrap{display:flex; justify-content:center; padding:20px 0;}
+  .bezel{background:linear-gradient(145deg,#3a3d42,#232529); border-radius:16px; padding:18px;
+    box-shadow:0 12px 32px rgba(0,0,0,.25);}
+  .epaper{background:var(--ink-bg); border:1px solid #d8d5cd; overflow:hidden; position:relative;}
+  .ep-time{display:flex; align-items:center; padding:0 14px 6px;
+    font-family:"Segoe UI",monospace;}
+  .ep-time .left{display:flex; flex-direction:column; line-height:1.25; gap:1px;}
+  .ep-time .date{font-size:12px; color:var(--ink-black);}
+  .ep-time .lunar{font-size:11px; color:var(--ink-red);}
+  .ep-time .wx{display:flex; align-items:center; gap:4px; font-size:12px; color:var(--ink-black); margin-left:12px;}
+  .ep-time .wx .wicon{width:20px; height:20px;}
+  .ep-time .clock{margin-left:auto; font-size:18px; font-weight:600; color:var(--ink-black);}
+
+  /* ===== 单词模块：今日词 + 复习词（无标签，含例句） ===== */
+  .ep-word{padding:8px 14px 12px; display:flex; flex-direction:column;}
+  .ep-word .wblock{flex:1; display:flex; flex-direction:column; justify-content:flex-start;}
+  .ep-word .wblock + .wblock{padding-top:14px; margin-top:14px;}
+  .ep-word .w{font-size:24px; font-weight:700; color:var(--ink-black); letter-spacing:.3px;}
+  .ep-word .phonetic{font-size:12px; color:var(--ink-black); margin-top:1px; opacity:.75;}
+  .ep-word .meaning{font-size:13px; color:var(--ink-black); margin-top:4px;}
+  .ep-word .example{margin-top:8px; font-size:12px; color:var(--ink-black); line-height:1.6; overflow-wrap:break-word; word-break:break-word;}
+  .ep-word .example .hl{color:var(--ink-red); font-weight:600;}
+
+  .ep-image{display:flex; align-items:center; justify-content:center; padding:0 6px 10px; overflow:hidden;}
+  .ep-image .ph{width:100%; height:100%; border-radius:4px; background:rgba(0,0,0,.04);
+    display:flex; align-items:center; justify-content:center; color:var(--ink-gray); font-size:11px; text-align:center;}
+  .ep-memo{padding:10px 14px; font-size:12px;}
+  .ep-memo .memo-title{color:var(--ink-red); font-weight:600; font-size:11px; margin-bottom:2px;}
+
+  /* 天气图标 SVG */
+  .wicon .sun{fill:var(--ink-red);}
+  .wicon .cloud{fill:var(--ink-black); opacity:.85;}
+  .wicon .line{stroke:var(--ink-black); stroke-width:2; fill:none; stroke-linecap:round;}
+
+  .legend{display:flex; gap:18px; justify-content:center; margin-top:12px; font-size:12px; color:var(--muted); flex-wrap:wrap;}
+  .legend span{display:flex; align-items:center; gap:6px;}
+  .sw{width:12px; height:12px; border-radius:3px; display:inline-block; border:1px solid var(--line);}
+  .sw.b{background:var(--ink-black);} .sw.r{background:var(--ink-red);} .sw.w{background:var(--ink-bg);}
+
+  .callout{background:#fff8ec; border:1px solid #f0d9a8; border-radius:10px; padding:12px 16px; font-size:13px; margin-top:20px;}
+  .callout.tip{background:var(--accent-soft); border-color:#c8d8fb;}
+  .callout b{color:#b7791f;}
+  .callout.tip b{color:var(--accent);}
+  ul{margin:8px 0; padding-left:20px;}
+  li{margin:4px 0;}
+
+  .wx-wall{display:flex; gap:14px; flex-wrap:wrap; margin-top:6px;}
+  .wx-item{text-align:center; font-size:11px; color:var(--muted);}
+  .wx-item .wicon{width:40px; height:40px;}
+  .oritag{display:inline-block; background:var(--ink-black); color:var(--ink-bg);
+    font-size:10px; padding:1px 8px; border-radius:4px; margin-left:8px; letter-spacing:1px;}
+
+  /* ===== 图片编辑台 ===== */
+  .img-edit{display:flex; gap:16px; margin-top:8px;}
+  .img-edit .stage{flex:1; min-height:250px; background:var(--ink-bg); border:1px solid var(--line); border-radius:8px;
+    position:relative; overflow:hidden;}
+  .seg-item{position:absolute; background:rgba(255,255,255,.65); border:1px solid var(--accent);
+    display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--accent); border-radius:4px;}
+  .img-edit .tools{width:220px; flex-shrink:0;}
+  .img-edit .tools .tbtn{display:block; width:100%; text-align:left; padding:8px 12px; border:1px solid var(--border);
+    border-radius:8px; background:#fff; font-size:13px; margin-bottom:8px; cursor:pointer;}
+  .img-edit .tools .tbtn.on{border-color:var(--accent); background:var(--accent-soft);}
+
+  /* 预设布局选择 */
+  .preset-row{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;}
+  .preset{border:1px solid var(--line); border-radius:8px; padding:8px 10px; cursor:pointer; background:#fff; text-align:center; min-width:72px;}
+  .preset.on{border-color:var(--accent); background:var(--accent-soft);}
+  .preset .pmini{width:56px; height:44px; margin:0 auto 4px; background:var(--ink-bg); position:relative; border-radius:3px; overflow:hidden;}
+  .preset .pmini .pb{position:absolute; background:rgba(47,111,237,.25); border:1px solid var(--accent); border-radius:1px;}
+  .preset .pname{font-size:11px; color:var(--text);}
+
+  /* 自动吸附示意箭头 */
+  .snap-demo{position:relative;}
+  .snap-arrow{position:absolute; color:var(--accent); font-weight:700;}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="top">
+    <h1>墨水屏信息终端 · UI 设计稿</h1>
+    <p>
+      <span class="badge">评审稿 v1.0</span>
+      <span class="badge">管理后台 + 墨水屏展示</span>
+      <span class="badge new">已对齐设计文档 v0.5：屏幕 7.5 寸 800×480 · 驱动 GD7965（GxEPD2_750c_Z08）</span>
+    </p>
+    <p>本稿用于评审交互与视觉方向。所有文案与配色均为示意，可在评审后调整。</p>
+  </header>
+
+  <!-- ======================= 第一部分：管理后台 ======================= -->
+  <h2 class="section">第一部分 · 管理后台：自由布局配置</h2>
+  <p class="sub">
+    画布上每个模块均可<strong>拖拽、缩放、删除</strong>；顶部时间栏<strong>显示农历</strong>、天气摘要<strong>贴左对齐</strong>；
+    备忘模块<strong>无内容时自动隐藏</strong>；独立天气模块<strong>已移除</strong>。
+    <br>单词模块内部为<strong>「今日词 + 复习词」</strong>两段；图片模块使用<strong>固定预设布局</strong>，其它模块边界<strong>自动吸附</strong>到图片边缘。
+  </p>
+
+  <div class="grid cols-2">
+    <div class="card">
+      <h3><span class="dot"></span>布局画布（含自动吸附）</h3>
+      <div class="toolbar">
+        <span class="btn">+ 添加模块</span>
+        <span class="btn ghost">从模板开始</span>
+        <span class="btn ghost">保存布局</span>
+        <span class="btn ghost">推送到设备</span>
+      </div>
+
+      <div class="canvas" id="canvas">
+        <div class="m time-bar" style="left:8px; top:8px; width:calc(100% - 16px); height:42px;">
+          <span class="tag">时间栏</span>
+          <span class="lock">⚙ 农历 + 天气左对齐</span>
+          <div class="desc" style="margin-top:16px;">日期 · 农历十月廿二 · 天气摘要(左) · 时钟</div>
+        </div>
+        <div class="m sel" style="left:8px; top:60px; width:44%; height:268px;">
+          <span class="tag">单词（今日词+复习词）</span><span class="freq">全刷 · 每日</span>
+          <span class="del">×</span><span class="resizer"></span>
+          <div class="desc">上下两段：今日词 / 复习词</div>
+        </div>
+        <div class="m" style="left:calc(44% + 12px); top:60px; width:calc(56% - 20px); height:180px;">
+          <span class="tag">图片（固定预设布局）</span><span class="freq">全刷 · 手动</span>
+          <span class="del">×</span><span class="resizer"></span>
+          <div class="desc">预设布局拼合 · 其它模块自动吸附到此边框</div>
+        </div>
+        <div class="m" style="left:calc(44% + 12px); top:248px; width:calc(56% - 20px); height:80px; opacity:.55; border-style:dashed;">
+          <span class="tag">备忘</span><span class="freq">无内容 → 自动隐藏</span>
+          <span class="del">×</span><span class="resizer"></span>
+          <div class="desc">未设置备忘时自动隐藏</div>
+        </div>
+      </div>
+
+      <div class="canvas-hint">
+        <span><i class="hsw" style="background:var(--accent)"></i>选中模块</span>
+        <span><i class="hsw se"></i>右下角拖动 = 缩放</span>
+        <span><i class="hsw del"></i>选中后 × = 删除</span>
+        <span>单词 = 今日词 + 复习词</span>
+        <span>其它模块自动吸附图片边界</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3><span class="dot"></span>顶部时间栏 &amp; 模块行为设置</h3>
+      <div class="props">
+        <div class="prop-row">
+          <span class="prop-label">显示农历</span>
+          <div class="mini-grid"><span class="freq-chip on">是</span><span class="freq-chip">否</span></div>
+        </div>
+        <div class="prop-row">
+          <span class="prop-label">天气摘要位置</span>
+          <div class="mini-grid"><span class="freq-chip on">贴左</span><span class="freq-chip">居中</span><span class="freq-chip">靠右</span></div>
+        </div>
+        <div class="prop-row">
+          <span class="prop-label">隐藏时间栏</span>
+          <div class="mini-grid"><span class="freq-chip">隐藏</span><span class="freq-chip on">显示</span></div>
+        </div>
+        <div class="prop-row">
+          <span class="prop-label">自动吸附</span>
+          <div class="mini-grid"><span class="freq-chip on">开启（推荐）</span><span class="freq-chip">关闭</span></div>
+        </div>
+        <div class="prop-row">
+          <span class="prop-label">吸附间隙</span>
+          <input type="number" value="8"> px
+        </div>
+      </div>
+
+      <div class="callout tip" style="margin-top:20px;">
+        <b>自动吸附说明：</b>
+        <ul>
+          <li>图片定好预设布局后，其余模块（单词/备忘）的边界<strong>自动吸附到图片边框</strong>，消除中间过大缝隙。</li>
+          <li>横屏：图片若未占满右半，左边单词自动扩到图片左边缘；竖屏同理。</li>
+          <li>「吸附间隙」控制模块与图片之间保留的最小间距（默认 8px）。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= 第二部分：图片编辑台 ======================= -->
+  <h2 class="section">第二部分 · 管理后台：图片编辑台（固定预设布局）</h2>
+  <p class="sub">图片<strong>不再支持任意角度旋转与自由网格</strong>，改为选择几个<strong>固定预设布局</strong>；每张图仅支持等比例缩放 + 90°旋转 + 翻转。</p>
+
+  <div class="card">
+    <h3><span class="dot"></span>预设图片布局（固定，可切换）</h3>
+    <div class="preset-row">
+      <div class="preset on">
+        <div class="pmini"><div class="pb" style="left:4%;top:4%;width:92%;height:92%;"></div></div>
+        <div class="pname">单图</div>
+      </div>
+      <div class="preset">
+        <div class="pmini"><div class="pb" style="left:4%;top:4%;width:44%;height:92%;"></div><div class="pb" style="left:52%;top:4%;width:44%;height:92%;"></div></div>
+        <div class="pname">左右 2 图</div>
+      </div>
+      <div class="preset">
+        <div class="pmini"><div class="pb" style="left:4%;top:4%;width:92%;height:44%;"></div><div class="pb" style="left:4%;top:52%;width:92%;height:44%;"></div></div>
+        <div class="pname">上下 2 图</div>
+      </div>
+      <div class="preset">
+        <div class="pmini"><div class="pb" style="left:4%;top:4%;width:44%;height:44%;"></div><div class="pb" style="left:52%;top:4%;width:44%;height:44%;"></div><div class="pb" style="left:4%;top:52%;width:44%;height:44%;"></div><div class="pb" style="left:52%;top:52%;width:44%;height:44%;"></div></div>
+        <div class="pname">田字 4 图</div>
+      </div>
+      <div class="preset">
+        <div class="pmini"><div class="pb" style="left:4%;top:4%;width:60%;height:92%;"></div><div class="pb" style="left:68%;top:4%;width:28%;height:44%;"></div><div class="pb" style="left:68%;top:52%;width:28%;height:44%;"></div></div>
+        <div class="pname">左大右二</div>
+      </div>
+      <div class="preset">
+        <div class="pmini"><div class="pb" style="left:4%;top:4%;width:92%;height:60%;"></div><div class="pb" style="left:4%;top:68%;width:28%;height:28%;"></div><div class="pb" style="left:36%;top:68%;width:28%;height:28%;"></div><div class="pb" style="left:68%;top:68%;width:28%;height:28%;"></div></div>
+        <div class="pname">上大下三</div>
+      </div>
+    </div>
+
+    <div class="callout tip" style="margin-top:16px;">
+      <b>约束说明：</b>
+      <ul>
+        <li>图片布局<strong>固定为上述预设</strong>（单图 / 左右2 / 上下2 / 田字4 / 左大右二 / 上大下三），不提供自由切分。</li>
+        <li>每张图支持：<strong>等比例缩放</strong>（锁宽高比）、<strong>90° 旋转</strong>、<strong>水平/垂直翻转</strong>。</li>
+        <li>预设布局决定了图片模块的<strong>固定宽高比</strong>，其它模块据此自动吸附对齐。</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ======================= 第三部分：横屏展示 ======================= -->
+  <h2 class="section">第三部分 · 墨水屏展示效果（横屏）</h2>
+  <p class="sub">单词模块统一为「今日词 + 复习词」两段；顶部时间栏：日期 + 农历 · 天气摘要(左) · 时钟(右)。</p>
+
+  <!-- 版式 1：标准 -->
+  <h3 style="margin:16px 0 4px;font-size:15px;">版式 1 · 标准（单词 + 图片 + 备忘）</h3>
+  <div class="screen-wrap">
+    <div class="bezel">
+      <div class="epaper" style="width:600px;height:360px;display:grid;grid-template-columns:250px 1fr;grid-template-rows:46px 1fr;grid-template-areas:'time time' 'word right';">
+        <div class="ep-time" style="grid-area:time;">
+          <span class="left"><span class="date">2026-11-30 周一</span><span class="lunar">农历十月廿二</span></span>
+          <span class="wx">
+            <svg class="wicon" viewBox="0 0 40 40"><circle class="sun" cx="20" cy="20" r="7"/><line class="line" x1="20" y1="3" x2="20" y2="8"/><line class="line" x1="20" y1="32" x2="20" y2="37"/><line class="line" x1="3" y1="20" x2="8" y2="20"/><line class="line" x1="32" y1="20" x2="37" y2="20"/></svg>
+            23° 晴
+          </span>
+          <span class="clock">20:52</span>
+        </div>
+        <div class="ep-word" style="grid-area:word;">
+          <div class="wblock">
+            <div class="w">serendipity</div>
+            <div class="phonetic">/ˌsɛrənˈdɪpɪti/</div>
+            <div class="meaning">意外发现珍宝的运气</div>
+            <div class="example">“A fortunate stroke of <span class="hl">serendipity</span>.”<br><span class="hl">机缘巧合</span>带来的好运。</div>
+          </div>
+          <div class="wblock">
+            <div class="w">ephemeral</div>
+            <div class="phonetic">/ɪˈfemərəl/</div>
+            <div class="meaning">短暂的；转瞬即逝的</div>
+            <div class="example">“Fame is <span class="hl">ephemeral</span>.”<br>名声是<span class="hl">短暂的</span>。</div>
+          </div>
+        </div>
+        <div style="grid-area:right;display:grid;grid-template-rows:1fr auto;padding-left:12px;">
+          <div class="ep-image"><div class="ph">图片（固定预设布局）</div></div>
+          <div class="ep-memo">
+            <div class="memo-title">📌 备忘</div>
+            记得给爸妈打电话 · 明早 10 点开会
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 版式 1.5：长例句换行示范 -->
+  <h3 style="margin:16px 0 4px;font-size:15px;">版式 1.5 · 长例句换行示范（例句较长自动换行，红色单词跨行不换行）</h3>
+  <div class="screen-wrap">
+    <div class="bezel">
+      <div class="epaper" style="width:600px;height:360px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:46px 1fr;grid-template-areas:'time time' 'word right';">
+        <div class="ep-time" style="grid-area:time;">
+          <span class="left"><span class="date">2026-11-30 周一</span><span class="lunar">农历十月廿二</span></span>
+          <span class="wx">
+            <svg class="wicon" viewBox="0 0 40 40"><circle class="sun" cx="20" cy="20" r="7"/><line class="line" x1="20" y1="3" x2="20" y2="8"/><line class="line" x1="20" y1="32" x2="20" y2="37"/><line class="line" x1="3" y1="20" x2="8" y2="20"/><line class="line" x1="32" y1="20" x2="37" y2="20"/></svg>
+            23° 晴
+          </span>
+          <span class="clock">20:52</span>
+        </div>
+        <div class="ep-word" style="grid-area:word;padding-right:14px;">
+          <div class="wblock">
+            <div class="w" style="font-size:22px;">perseverance</div>
+            <div class="phonetic">/ˌpɜːrsəˈvɪrəns/</div>
+            <div class="meaning">坚持不懈；毅力</div>
+            <div class="example">“The only way to achieve <span class="hl">perseverance</span> in difficult times is to keep moving forward, one small step at a time, even when the road ahead seems endless.”<br>在艰难时期保持<span class="hl">毅力</span>的唯一方法，就是不断向前，一次一小步，即使前路漫漫。</div>
+          </div>
+          <div class="wblock">
+            <div class="w" style="font-size:22px;">serendipity</div>
+            <div class="phonetic">/ˌsɛrənˈdɪpɪti/</div>
+            <div class="meaning">意外发现珍宝的运气</div>
+            <div class="example">“Scientists often make great discoveries through <span class="hl">serendipity</span> rather than careful planning, which is why curiosity matters so much.”<br>科学家常常是凭借<span class="hl">机缘巧合</span>而非精心规划取得重大发现，这正是好奇心如此重要的原因。</div>
+          </div>
+        </div>
+        <div style="grid-area:right;display:grid;grid-template-rows:1fr auto;padding-left:14px;">
+          <div class="ep-image"><div class="ph">图片（固定预设布局）</div></div>
+          <div class="ep-memo">
+            <div class="memo-title">📌 备忘</div>
+            记得给爸妈打电话 · 明早 10 点开会
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p style="text-align:center;font-size:12px;color:var(--muted);margin:-8px 0 0;">↑ 长例句在模块宽度内自动折行；红色单词 <strong>perseverance / serendipity</strong> 与对应翻译「毅力 / 机缘巧合」保持同色高亮，不因换行而断开或错位。</p>
+
+  <!-- 版式 2：自动吸附 -->
+  <h3 style="margin:16px 0 4px;font-size:15px;">版式 2 · 自动吸附（图片未占满右侧，单词自动扩到图片左缘）</h3>
+  <div class="screen-wrap">
+    <div class="bezel">
+      <div class="epaper" style="width:600px;height:360px;display:grid;grid-template-columns:340px 1fr;grid-template-rows:46px 1fr;grid-template-areas:'time time' 'word right';">
+        <div class="ep-time" style="grid-area:time;">
+          <span class="left"><span class="date">2026-11-30 周一</span><span class="lunar">农历十月廿二</span></span>
+          <span class="wx">
+            <svg class="wicon" viewBox="0 0 40 40"><ellipse class="cloud" cx="15" cy="22" rx="10" ry="7"/><ellipse class="cloud" cx="25" cy="19" rx="9" ry="6"/><ellipse class="cloud" cx="20" cy="24" rx="12" ry="7" opacity=".9"/></svg>
+            22° 多云
+          </span>
+          <span class="clock">20:52</span>
+        </div>
+        <div class="ep-word" style="grid-area:word;">
+          <div class="wblock">
+            <div class="w">serendipity</div>
+            <div class="phonetic">/ˌsɛrənˈdɪpɪti/</div>
+            <div class="meaning">意外发现珍宝的运气</div>
+            <div class="example">“A fortunate stroke of <span class="hl">serendipity</span>.”<br><span class="hl">机缘巧合</span>带来的好运。</div>
+          </div>
+          <div class="wblock">
+            <div class="w">ephemeral</div>
+            <div class="phonetic">/ɪˈfemərəl/</div>
+            <div class="meaning">短暂的；转瞬即逝的</div>
+            <div class="example">“Fame is <span class="hl">ephemeral</span>.”<br>名声是<span class="hl">短暂的</span>。</div>
+          </div>
+        </div>
+        <div style="grid-area:right;display:grid;grid-template-rows:auto 1fr;padding-left:12px;">
+          <div class="ep-image"><div class="ph">图片（预设布局，未占满右侧）</div></div>
+          <div class="ep-memo">
+            <div class="memo-title">📌 备忘</div>
+            记得给爸妈打电话
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p style="text-align:center;font-size:12px;color:var(--muted);margin:-8px 0 0;">↑ 图片区域变窄后，左侧单词模块自动<strong>向右侧扩张</strong>吸附到图片左缘，中间无大缝隙。</p>
+
+  <!-- 版式 3：双单词 -->
+  <h3 style="margin:16px 0 4px;font-size:15px;">版式 3 · 双单词模块（无图无备忘时，两块都是今日词+复习词）</h3>
+  <div class="screen-wrap">
+    <div class="bezel">
+      <div class="epaper" style="width:600px;height:360px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:46px 1fr;grid-template-areas:'time time' 'w1 w2';">
+        <div class="ep-time" style="grid-area:time;">
+          <span class="left"><span class="date">2026-11-30 周一</span><span class="lunar">农历十月廿二</span></span>
+          <span class="wx">
+            <svg class="wicon" viewBox="0 0 40 40"><ellipse class="cloud" cx="15" cy="22" rx="10" ry="7"/><ellipse class="cloud" cx="25" cy="19" rx="9" ry="6"/><ellipse class="cloud" cx="20" cy="24" rx="12" ry="7" opacity=".9"/></svg>
+            22° 多云
+          </span>
+          <span class="clock">20:52</span>
+        </div>
+        <div class="ep-word" style="grid-area:w1;padding-right:14px;">
+          <div class="wblock">
+            <div class="w" style="font-size:20px;">serendipity</div>
+            <div class="phonetic">/ˌsɛrənˈdɪpɪti/</div>
+            <div class="meaning">意外发现珍宝的运气</div>
+            <div class="example">“A stroke of <span class="hl">serendipity</span>.”<br><span class="hl">机缘巧合</span>。</div>
+          </div>
+          <div class="wblock">
+            <div class="w" style="font-size:20px;">ephemeral</div>
+            <div class="phonetic">/ɪˈfemərəl/</div>
+            <div class="meaning">短暂的；转瞬即逝的</div>
+            <div class="example">“Fame is <span class="hl">ephemeral</span>.”<br>名声<span class="hl">短暂</span>。</div>
+          </div>
+        </div>
+        <div class="ep-word" style="grid-area:w2;">
+          <div class="wblock">
+            <div class="w" style="font-size:20px;">resilient</div>
+            <div class="phonetic">/rɪˈzɪliənt/</div>
+            <div class="meaning">有韧性的；复原力强的</div>
+            <div class="example">“She is <span class="hl">resilient</span>.”<br>她很<span class="hl">坚韧</span>。</div>
+          </div>
+          <div class="wblock">
+            <div class="w" style="font-size:20px;">eloquent</div>
+            <div class="phonetic">/ˈeləkwənt/</div>
+            <div class="meaning">雄辩的；有说服力的</div>
+            <div class="example">“An <span class="hl">eloquent</span> speech.”<br><span class="hl">雄辩</span>的演说。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= 第四部分：竖屏展示 ======================= -->
+  <h2 class="section">第四部分 · 墨水屏展示效果（竖屏 · 兼容模式）</h2>
+  <p class="sub">竖屏<strong>仅展示单块单词模块</strong>（不展示双单词，避免排布不便）；同样遵循农历、天气左对齐、备忘自动隐藏、自动吸附。</p>
+
+  <div class="grid cols-2" style="align-items:start;">
+    <div class="card">
+      <h3 style="margin:0 0 10px;"><span class="dot"></span>竖屏 V1 · 信息模式<span class="oritag">竖</span></h3>
+      <div class="screen-wrap" style="padding:0;">
+        <div class="bezel" style="padding:14px;">
+          <div class="epaper" style="width:300px;height:500px;display:grid;grid-template-rows:50px auto 1fr;gap:0;">
+            <div class="ep-time">
+              <span class="left"><span class="date">11-30 周一</span><span class="lunar">农历十月廿二</span></span>
+              <span class="wx">
+                <svg class="wicon" viewBox="0 0 40 40"><circle class="sun" cx="20" cy="20" r="7"/><line class="line" x1="20" y1="3" x2="20" y2="8"/><line class="line" x1="20" y1="32" x2="20" y2="37"/><line class="line" x1="3" y1="20" x2="8" y2="20"/><line class="line" x1="32" y1="20" x2="37" y2="20"/></svg>
+                23° 晴
+              </span>
+              <span class="clock" style="font-size:15px;">20:52</span>
+            </div>
+            <div class="ep-word" style="padding-bottom:18px;">
+              <div class="wblock">
+                <div class="w">serendipity</div>
+                <div class="phonetic">/ˌsɛrənˈdɪpɪti/</div>
+                <div class="meaning">意外发现珍宝的运气</div>
+                <div class="example">“A stroke of <span class="hl">serendipity</span>.”<br><span class="hl">机缘巧合</span>。</div>
+              </div>
+              <div class="wblock">
+                <div class="w">ephemeral</div>
+                <div class="phonetic">/ɪˈfemərəl/</div>
+                <div class="meaning">短暂的；转瞬即逝的</div>
+                <div class="example">“Fame is <span class="hl">ephemeral</span>.”<br>名声<span class="hl">短暂</span>。</div>
+              </div>
+            </div>
+            <div class="ep-memo" style="border-bottom:none;">
+              <div class="memo-title">📌 备忘</div>
+              记得给爸妈打电话
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 10px;"><span class="dot"></span>竖屏 V2 · 图片模式<span class="oritag">竖</span></h3>
+      <div class="screen-wrap" style="padding:0;">
+        <div class="bezel" style="padding:14px;">
+          <div class="epaper" style="width:300px;height:500px;display:grid;grid-template-rows:50px auto 1fr;gap:0;">
+            <div class="ep-time">
+              <span class="left"><span class="date">11-30 周一</span><span class="lunar">农历十月廿二</span></span>
+              <span class="wx">
+                <svg class="wicon" viewBox="0 0 40 40"><ellipse class="cloud" cx="15" cy="22" rx="10" ry="7"/><ellipse class="cloud" cx="25" cy="19" rx="9" ry="6"/><ellipse class="cloud" cx="20" cy="24" rx="12" ry="7" opacity=".9"/></svg>
+                22° 多云
+              </span>
+              <span class="clock" style="font-size:15px;">20:52</span>
+            </div>
+            <div class="ep-word" style="padding-bottom:18px;">
+              <div class="wblock">
+                <div class="w">serendipity</div>
+                <div class="phonetic">/ˌsɛrənˈdɪpɪti/</div>
+                <div class="meaning">意外发现珍宝的运气</div>
+                <div class="example">“A stroke of <span class="hl">serendipity</span>.”<br><span class="hl">机缘巧合</span>。</div>
+              </div>
+            </div>
+            <div class="ep-image"><div class="ph">图片（预设布局，模块边界自动吸附）</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <span><i class="sw b"></i>黑色 — 正文文字</span>
+    <span><i class="sw r"></i>红色 — 重点强调（农历/天气温度/例句中的单词与翻译）</span>
+    <span><i class="sw w"></i>纸白 — 屏幕底色</span>
+  </div>
+
+  <div class="callout">
+    <b>评审要点（v1.0 更新）：</b>
+    <ul>
+      <li><b>单词模块 = 今日词 + 复习词</b>：每块单词上下两段；双单词时两块同构；竖屏仅单块。已<strong>去掉「今日词/复习词」标签</strong>以节省空间。</li>
+      <li><b>例句恢复</b>：每个词条带例句，格式为「原文 + 翻译」，其中<strong>单词原文与对应翻译用红色突出</strong>。</li>
+      <li><b>复习规则</b>：每天复习 1 个词，按<strong>艾宾浩斯遗忘曲线</strong>间隔（约 1 / 2 / 4 / 7 / 15 天）。</li>
+      <li><b>图片固定预设布局</b>：单图 / 左右2 / 上下2 / 田字4 / 左大右二 / 上大下三；单图仅等比例缩放 + 90°旋转 + 翻转。</li>
+      <li><b>自动吸附</b>：其它模块边界自动吸附到图片边缘（间隙 8px 可调），消除大缝隙。</li>
+    </ul>
+  </div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,19 @@
+# 敏感信息
+.env
+
+# 数据（SQLite + 图片 + 固件，运行时生成）
+data/
+
+# 构建产物
+epd-server
+epd-server.exe
+*.exe
+
+# Go 缓存
+vendor/
+
+# 词库扩充语料（Tatoeba / ECDICT，构建时下载）
+scripts/enrich_cet4/cache/
+
+# NAS 迁移包（镜像、数据库、密钥，勿提交）
+dist/

@@ -1,0 +1,31 @@
+# 墨水屏信息终端 · 服务端部署（NAS / Linux）
+# 本机：docker compose build && docker compose push
+# NAS：docker compose pull && docker compose up -d
+# 数据不要往容器目录里拷。服务起来后，打开管理后台「设置 → 导入本机数据包」上传 epd-data.zip。
+
+services:
+  epd-server:
+    image: xinming1234/epd-server:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+      provenance: false
+    container_name: epd-server
+    restart: unless-stopped
+    ports:
+      - "18080:8080"
+    environment:
+      # 端口（容器内固定 8080，宿主映射由 ports 决定）
+      PORT: "8080"
+      DB_PATH: "/app/data/epd.db"
+      FIRMWARE_DIR: "/app/data/firmware"
+      TZ: "Asia/Shanghai"
+      # 敏感信息从 .env 注入（和风 Key 若已在数据库 settings 中，以数据库为准）
+      ADMIN_USER: "${ADMIN_USER:-admin}"
+      ADMIN_PASS: "${ADMIN_PASS:?请在 .env 中设置 ADMIN_PASS}"
+      QWEATHER_KEY: "${QWEATHER_KEY:-}"
+      QWEATHER_HOST: "${QWEATHER_HOST:-}"
+      ADMIN_READ_PUBLIC: "${ADMIN_READ_PUBLIC:-false}"
+    volumes:
+      # 持久化 SQLite + 图片 + 固件（勿放容器内层，重启会丢）
+      - ./data:/app/data

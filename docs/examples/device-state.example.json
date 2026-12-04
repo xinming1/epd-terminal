@@ -1,0 +1,130 @@
+{
+  "version": 42,
+  "screen": { "width": 800, "height": 480, "colors": 3, "orientation": "landscape" },
+  "time": {
+    "server_utc": "2026-12-02T02:14:17Z",
+    "tz_offset_min": 480,
+    "tz_name": "Asia/Shanghai"
+  },
+  "time_bar": {
+    "visible": true,
+    "show_weather": true,
+    "show_lunar": true,
+    "holiday_enabled": true
+  },
+  "refresh_plan": {
+    "full_refresh_minutes": 1440,
+    "partial_before_full": 10,
+    "word_switch_hours": [0, 14],
+    "heartbeat_interval_sec": 300,
+    "deep_sleep_enabled": false
+  },
+  "modules": [
+    {
+      "id": "time",
+      "type": "time",
+      "x": 0,
+      "y": 0,
+      "w": 800,
+      "h": 46,
+      "visible": true,
+      "refresh": { "mode": "partial", "interval_sec": 60, "trigger": "schedule" },
+      "data": {
+        "date": "2026-12-02",
+        "weekday": "周三",
+        "lunar": "农历十月廿三",
+        "holiday": "工作日",
+        "weather_summary": { "temp": "23", "text": "晴", "code": "100" }
+      }
+    },
+    {
+      "id": "word",
+      "type": "word",
+      "x": 0,
+      "y": 48,
+      "w": 400,
+      "h": 432,
+      "visible": true,
+      "refresh": { "mode": "full", "interval_sec": 0, "trigger": "schedule" },
+      "data": {
+        "period": "pm",
+        "words": [
+          {
+            "kind": "new",
+            "word": "serendipity",
+            "phonetic": "/ˌsɛrənˈdɪpɪti/",
+            "pos": "noun",
+            "meaning": "意外发现珍宝的运气",
+            "meaning_en": "the occurrence and development of events by chance in a happy way",
+            "example": { "en": "A fortunate stroke of serendipity.", "zh": "机缘巧合带来的好运。" }
+          },
+          {
+            "kind": "review",
+            "word": "ephemeral",
+            "phonetic": "/ɪˈfemərəl/",
+            "pos": "adj",
+            "meaning": "短暂的；转瞬即逝的",
+            "meaning_en": "lasting for a very short time",
+            "example": { "en": "Fame is ephemeral.", "zh": "名声是短暂的。" }
+          }
+        ],
+        "today": {
+          "word": "serendipity",
+          "phonetic": "/ˌsɛrənˈdɪpɪti/",
+          "pos": "noun",
+          "meaning": "意外发现珍宝的运气",
+          "meaning_en": "the occurrence and development of events by chance in a happy way",
+          "example": {
+            "en": "A fortunate stroke of serendipity.",
+            "zh": "机缘巧合带来的好运。"
+          }
+        },
+        "review": {
+          "word": "ephemeral",
+          "phonetic": "/ɪˈfemərəl/",
+          "pos": "adj",
+          "meaning": "短暂的；转瞬即逝的",
+          "meaning_en": "lasting for a very short time",
+          "example": {
+            "en": "Fame is ephemeral.",
+            "zh": "名声是短暂的。"
+          }
+        }
+      }
+    },
+    {
+      "id": "memo",
+      "type": "memo",
+      "x": 400,
+      "y": 264,
+      "w": 400,
+      "h": 216,
+      "visible": true,
+      "auto_hide_if_empty": true,
+      "refresh": { "mode": "partial", "interval_sec": 0, "trigger": "event" },
+      "data": { "text": "记得给爸妈打电话" }
+    },
+    {
+      "id": "image",
+      "type": "image",
+      "x": 400,
+      "y": 48,
+      "w": 400,
+      "h": 216,
+      "visible": true,
+      "preset": "grid2x2",
+      "snap": { "enabled": true, "gap": 8 },
+      "items": [
+        { "img": "img1", "rotate": 0, "flip_h": false, "flip_v": false },
+        { "img": "img2", "rotate": 0, "flip_h": false, "flip_v": false },
+        { "img": "img3", "rotate": 0, "flip_h": false, "flip_v": false },
+        { "img": "img4", "rotate": 0, "flip_h": false, "flip_v": false }
+      ],
+      "refresh": { "mode": "full", "interval_sec": 0, "trigger": "event" },
+      "data": {
+        "image_id": "composed/1",
+        "image_url": "/api/v1/device/image/composed/1"
+      }
+    }
+  ]
+}
