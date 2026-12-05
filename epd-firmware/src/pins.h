@@ -20,7 +20,7 @@
 // —— 交互按键（IO3 丝印 = GPIO3，按下接 GND，低电平触发）——
 #define KEY_IO3   3   // INPUT_PULLUP，按下读 LOW
 
-// —— 电量检测（ADC 分压接 GPIO0 = ADC1_CH0，内部 1.1V 参考）——
+// —— 电量检测（ADC 分压接 GPIO0 = ADC1_CH0，分压比 2，用校准毫伏换算）——
 #define BAT_ADC_PIN  0
 
 // —— 屏幕分辨率 ——

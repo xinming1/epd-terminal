@@ -111,6 +111,9 @@ class StateMachine {
   // 宿主回调结果注入：
   //   - 完成一次拉取后，告知 version 是否变化（用于下次判断）
   void onFetchDone(bool version_changed);
+  //   - 内容已画上屏幕：清掉首次 Boot 全刷，并把各类调度锚在当前时刻，
+  //     避免刚同步完又立刻再刷一次。
+  void noteContentDrawn();
   //   - 设置当前服务端 version（本地已缓存）
   void setVersion(int32_t v) { version_ = v; }
   int32_t version() const { return version_; }

@@ -30,6 +30,30 @@ CREATE TABLE IF NOT EXISTS device_ota (
   updated_at      TEXT
 );
 `},
+	{version: 3, name: "device_logs", sql: `
+CREATE TABLE IF NOT EXISTS device_logs (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_id   TEXT NOT NULL,
+  boot_nonce  INTEGER NOT NULL,
+  seq         INTEGER NOT NULL,
+  boot_id     INTEGER NOT NULL DEFAULT 0,
+  level       TEXT NOT NULL,
+  tag         TEXT NOT NULL,
+  message     TEXT NOT NULL,
+  uptime_ms   INTEGER NOT NULL DEFAULT 0,
+  epoch       INTEGER NOT NULL DEFAULT 0,
+  received_at TEXT NOT NULL,
+  UNIQUE (device_id, boot_nonce, seq)
+);
+CREATE INDEX IF NOT EXISTS idx_device_logs_device ON device_logs (device_id, id);
+`},
+	{version: 4, name: "word_done", sql: `
+CREATE TABLE IF NOT EXISTS word_done (
+  date    TEXT NOT NULL,
+  word_id INTEGER NOT NULL,
+  PRIMARY KEY (date, word_id)
+);
+`},
 }
 
 // migrate 创建 schema_version 表并顺序执行未应用的迁移，保证幂等。

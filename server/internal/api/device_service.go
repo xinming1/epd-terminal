@@ -139,17 +139,14 @@ func (b *StateBuilder) BuildStatePreview(deviceID string, opts PreviewOptions) (
 
 	// 时区（settings）
 	tzName, _ := b.Store.GetSetting("tz_name")
-	tzOffsetMin := 480 // 默认东八区
-	if v, err := b.Store.GetSetting("tz_offset_min"); err == nil {
-		fmt.Sscanf(v, "%d", &tzOffsetMin)
-	}
+	tzOffsetMin := b.tzOffsetMin()
 	if tzName == "" {
 		tzName = "Asia/Shanghai"
 	}
 
 	// 设备本地时间 = server_utc + tz_offset。切词时段、农历日期必须按设备时区
 	// 判定，而非服务器本地时区（Docker 默认 UTC 会导致切词错位）。
-	localNow := now.UTC().Add(time.Duration(tzOffsetMin) * time.Minute)
+	localNow := b.deviceLocalNow()
 
 	// 模块骨架（含静态 data：memo text、image items）
 	// 非预览（设备实际拉取 state）时，把今日新词记为已学，进入复习计划
@@ -174,7 +171,7 @@ func (b *StateBuilder) BuildStatePreview(deviceID string, opts PreviewOptions) (
 			PartialBeforeFull:    10,
 			WordSwitchHours:      []int{0, 14},
 			HeartbeatIntervalSec: 300,
-			DeepSleepEnabled:     false,
+			DeepSleepEnabled:     true,
 		},
 		Modules: modules,
 	}, nil
@@ -332,6 +329,10 @@ func (b *StateBuilder) fillTimeData(m *layout.Module, now time.Time) {
 func (b *StateBuilder) fillWordData(m *layout.Module, now time.Time, learn bool) {
 	date := now.Format("2006-01-02")
 	period := aggregator.PeriodOf(now.Hour())
+	done := map[int64]bool{}
+	if ids, err := b.Store.WordDoneIDs(date); err == nil {
+		done = ids
+	}
 
 	capacity := wordCapacity(m.H)
 	limit := capacity + 1
@@ -354,7 +355,7 @@ func (b *StateBuilder) fillWordData(m *layout.Module, now time.Time, learn bool)
 			continue
 		}
 		id, err := b.Store.GetDailyWord(date, string(p))
-		if err != nil || seen[id] {
+		if err != nil || seen[id] || done[id] {
 			continue
 		}
 		seen[id] = true
@@ -375,7 +376,7 @@ func (b *StateBuilder) fillWordData(m *layout.Module, now time.Time, learn bool)
 			if len(items) >= limit {
 				break
 			}
-			if seen[prog.WordID] {
+			if seen[prog.WordID] || done[prog.WordID] {
 				continue
 			}
 			entry, err := b.Word.WordByID(prog.WordID)
@@ -394,7 +395,7 @@ func (b *StateBuilder) fillWordData(m *layout.Module, now time.Time, learn bool)
 	}
 
 	// 新词和到期复习填不满屏幕时，用还没学过的词补位。不记入复习计划。
-	items = b.appendExtraWords(items, seen, date, capacity)
+	items = b.appendExtraWords(items, seen, done, date, capacity)
 
 	// today / review 为旧版固件保留的兼容字段；新固件读 words。
 	data := map[string]interface{}{
@@ -413,9 +414,9 @@ func (b *StateBuilder) fillWordData(m *layout.Module, now time.Time, learn bool)
 }
 
 // appendExtraWords 用未学词把列表补到 capacity。同一天种子固定，换一天换词。
-// 已在列表里的词（包括今天的新词，预览时它们还没写入复习进度）会被跳过。
+// 已在列表里的词（包括今天的新词，预览时它们还没写入复习进度）和当天已标记学完的词会被跳过。
 // 不调用 EnsureLearned / ReviewOnDelivery。
-func (b *StateBuilder) appendExtraWords(items []aggregator.WordItem, seen map[int64]bool, date string, capacity int) []aggregator.WordItem {
+func (b *StateBuilder) appendExtraWords(items []aggregator.WordItem, seen, done map[int64]bool, date string, capacity int) []aggregator.WordItem {
 	if len(items) >= capacity {
 		return items
 	}
@@ -430,6 +431,10 @@ func (b *StateBuilder) appendExtraWords(items []aggregator.WordItem, seen map[in
 		id, ok := pickUnseen(b.Store, seen, start, total)
 		if !ok {
 			break
+		}
+		if done[id] {
+			seen[id] = true
+			continue
 		}
 		entry, err := b.Word.WordByID(id)
 		if err != nil {
@@ -465,6 +470,19 @@ const (
 	// maxWordItems 单个单词模块一次最多下发的词条数（固件 kMaxWordItems 与之对应）。
 	maxWordItems = 5
 )
+
+// deviceLocalNow 返回设备本地时间（server UTC + tz_offset_min）。
+func (b *StateBuilder) deviceLocalNow() time.Time {
+	return b.now().UTC().Add(time.Duration(b.tzOffsetMin()) * time.Minute)
+}
+
+func (b *StateBuilder) tzOffsetMin() int {
+	tzOffsetMin := 480 // 默认东八区
+	if v, err := b.Store.GetSetting("tz_offset_min"); err == nil {
+		fmt.Sscanf(v, "%d", &tzOffsetMin)
+	}
+	return tzOffsetMin
+}
 
 // wordCapacity 按模块高度粗估能放下几条词条（1~maxWordCapacity）。
 // 精确裁剪由固件按实际折行高度完成，这里只决定下发条数与复习推进范围。

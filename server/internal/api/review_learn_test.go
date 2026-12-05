@@ -1,10 +1,14 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
+
+	"github.com/gin-gonic/gin"
 
 	"esp-epd-server/internal/aggregator"
 	"esp-epd-server/internal/store"
@@ -384,6 +388,200 @@ func TestWordCapacity(t *testing.T) {
 	for _, c := range cases {
 		if got := wordCapacity(c.h); got != c.want {
 			t.Errorf("wordCapacity(%d) = %d, want %d", c.h, got, c.want)
+		}
+	}
+}
+
+// TestTodayWordsPreviewDoesNotLearn 验证：后台预览今日词不写复习进度。
+func TestTodayWordsPreviewDoesNotLearn(t *testing.T) {
+	s, _ := newDeviceTestServer(t)
+	seedWords(t, s, 30)
+	b := NewStateBuilder(s)
+	b.SetNow(func() time.Time { return time.Date(2026, 12, 5, 2, 0, 0, 0, time.UTC) })
+
+	today, err := b.TodayWords("dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if today.Date != "2026-12-05" || today.Period != "am" {
+		t.Fatalf("日期/时段 = %s %s, want 2026-12-05 am", today.Date, today.Period)
+	}
+	if len(today.Words) == 0 {
+		t.Fatal("今日词为空")
+	}
+	for _, w := range today.Words {
+		if _, err := s.GetReviewProgress(w.ID); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("预览不应写入复习进度，%s err=%v", w.Word, err)
+		}
+	}
+}
+
+// TestMarkTodayLearnedRotatesAndBumps 验证：标记已学后这批词进入复习计划、今天不再出现，并且所有设备 version+1。
+func TestMarkTodayLearnedRotatesAndBumps(t *testing.T) {
+	s, _ := newDeviceTestServer(t)
+	seedWords(t, s, 40)
+	b := NewStateBuilder(s)
+	b.SetNow(func() time.Time { return time.Date(2026, 12, 5, 2, 0, 0, 0, time.UTC) })
+
+	before, err := b.TodayWords("dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before.Words) < 2 {
+		t.Fatalf("今日词只有 %d 个，不够验证换一批", len(before.Words))
+	}
+	seen := map[string]bool{}
+	for _, w := range before.Words {
+		seen[w.Word] = true
+		if w.Kind == aggregator.WordKindReview {
+			t.Fatalf("第一天不应有复习词 %s", w.Word)
+		}
+	}
+
+	res, err := b.MarkTodayLearned("dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Marked != len(before.Words) {
+		t.Errorf("marked = %d, want %d", res.Marked, len(before.Words))
+	}
+	if res.Devices != 2 {
+		t.Errorf("devices = %d, want 2", res.Devices)
+	}
+	for _, id := range []string{"dev-1", "dev-2"} {
+		dev, err := s.GetDevice(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if dev.Version != 1 {
+			t.Errorf("%s version = %d, want 1", id, dev.Version)
+		}
+	}
+	for _, w := range before.Words {
+		prog, err := s.GetReviewProgress(w.ID)
+		if err != nil {
+			t.Fatalf("%s 应已进入复习计划: %v", w.Word, err)
+		}
+		if prog.FirstLearned != "2026-12-05" || prog.ReviewCount != 0 || prog.NextReviewAt != "2026-12-06" {
+			t.Errorf("%s 进度 = %+v", w.Word, prog)
+		}
+	}
+	if len(res.Today.Words) == 0 {
+		t.Fatal("换批后今日词为空")
+	}
+	for _, w := range res.Today.Words {
+		if seen[w.Word] {
+			t.Errorf("已学词 %s 仍出现在新列表里", w.Word)
+		}
+	}
+	again, err := b.TodayWords("dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(again.Words) != len(res.Today.Words) {
+		t.Fatalf("再次预览长度变化 %d → %d", len(res.Today.Words), len(again.Words))
+	}
+	for i := range again.Words {
+		if again.Words[i].Word != res.Today.Words[i].Word {
+			t.Errorf("再次预览第 %d 项变化: %s → %s", i, res.Today.Words[i].Word, again.Words[i].Word)
+		}
+	}
+}
+
+// TestMarkTodayLearnedAdvancesReview 验证：到期复习词被标记后推进一次，并且当天不再展示。
+func TestMarkTodayLearnedAdvancesReview(t *testing.T) {
+	s, _ := newDeviceTestServer(t)
+	seedWords(t, s, 40)
+	b := NewStateBuilder(s)
+	day := func(d, hour int) func() time.Time {
+		return func() time.Time { return time.Date(2026, 12, d, hour, 0, 0, 0, time.UTC) }
+	}
+	b.SetNow(day(2, 2))
+	if _, err := b.BuildState("dev-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	b.SetNow(day(3, 2))
+	before, err := b.TodayWords("dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var review *TodayWord
+	for i := range before.Words {
+		if before.Words[i].Kind == aggregator.WordKindReview {
+			review = &before.Words[i]
+			break
+		}
+	}
+	if review == nil {
+		t.Fatalf("第二天应有复习词，实际 %+v", before.Words)
+	}
+	if prog := progressByWord(t, s, review.Word); prog.ReviewCount != 0 {
+		t.Fatalf("预览后 review_count = %d, want 0", prog.ReviewCount)
+	}
+
+	res, err := b.MarkTodayLearned("dev-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prog := progressByWord(t, s, review.Word)
+	if prog.ReviewCount != 1 || prog.LastReviewed != "2026-12-03" {
+		t.Errorf("标记后进度 = %+v, want count=1 last=2026-12-03", prog)
+	}
+	for _, w := range res.Today.Words {
+		if w.Word == review.Word {
+			t.Errorf("复习词 %s 标记后仍在今日列表", w.Word)
+		}
+	}
+}
+
+func TestAdminTodayWordsRoute(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	s, srv := newDeviceTestServer(t)
+	seedWords(t, s, 40)
+	r := NewRouter(s, srv.Config)
+
+	w := adminReq(t, r, "GET", "/api/v1/admin/words/today?device_id=missing", "", nil)
+	if decodeCode(t, w) != CodeNotFound {
+		t.Fatalf("未知设备应 40401/40400, body=%s", w.Body.String())
+	}
+
+	w = adminReq(t, r, "GET", "/api/v1/admin/words/today?device_id=dev-1", "", nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET status %d body %s", w.Code, w.Body.String())
+	}
+	var got struct {
+		Code int        `json:"code"`
+		Data TodayWords `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Code != 0 || len(got.Data.Words) == 0 {
+		t.Fatalf("今日词响应异常: %s", w.Body.String())
+	}
+	first := map[string]bool{}
+	for _, word := range got.Data.Words {
+		first[word.Word] = true
+	}
+
+	w = adminReq(t, r, "POST", "/api/v1/admin/words/today/learned", "application/json", []byte(`{"device_id":"dev-1"}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("POST status %d body %s", w.Code, w.Body.String())
+	}
+	var marked struct {
+		Code int             `json:"code"`
+		Data MarkTodayResult `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &marked); err != nil {
+		t.Fatal(err)
+	}
+	if marked.Data.Marked != len(got.Data.Words) || marked.Data.Devices != 2 {
+		t.Fatalf("标记结果 = %+v", marked.Data)
+	}
+	for _, word := range marked.Data.Today.Words {
+		if first[word.Word] {
+			t.Errorf("已学词 %s 仍在新列表", word.Word)
 		}
 	}
 }

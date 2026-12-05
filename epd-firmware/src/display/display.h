@@ -50,8 +50,9 @@ class Display {
  public:
   Display();
 
-  // 初始化（默认 SPI + 最简 init）
-  bool init();
+  // 初始化（默认 SPI + 最简 init）。
+  // clear_screen 为 false 时不整屏刷新，供深睡醒来后只局刷时钟。
+  bool init(bool clear_screen = true);
 
   // 全屏刷新：绘制整屏（黑白红三色位图由调用方用 GFX 绘制，这里仅执行刷新）
   // 返回 true 成功 / false 失败（BUSY 超时二次失败）
@@ -82,6 +83,14 @@ class Display {
 
   // 处理队列：执行队首请求（含节流），返回是否执行了刷新
   bool pollQueue();
+
+  // 深睡前关断面板并锁住控制线。调用后不要再操作屏幕或这些 GPIO。
+  // RST 高、CS 高、DC 高（GPIO2 唤醒时必须为高）、CLK/MOSI 低。
+  void prepareForDeepSleep();
+
+  // 深睡唤醒后、init 之前调用。冷启动调用也安全。
+  // 先把引脚设回睡眠电平，再解除锁定，避免 CS 在解锁瞬间掉成低脉冲。
+  void releaseAfterSleep();
 
  private:
   // BUSY 超时恢复：复位面板 + 重试一次，二次失败置 Error 状态

@@ -92,15 +92,18 @@ func NewWordProvider(s *store.Store) *WordProvider {
 }
 
 // DailyWord 返回指定日期+时段的今日词。
-// 流程：word_daily 已落库 → 直接返回；否则按种子确定性选词 → 写 word_daily → 返回。
+// 流程：word_daily 已落库且当天未被标记学完 → 直接返回；
+// 否则按种子确定性选词（跳过当天已学完的词）→ 写 word_daily → 返回。
 func (p *WordProvider) DailyWord(date string, period Period) (*WordEntry, error) {
-	// 1) 命中 word_daily 缓存
-	if id, err := p.store.GetDailyWord(date, string(period)); err == nil {
+	done, err := p.store.WordDoneIDs(date)
+	if err != nil {
+		return nil, err
+	}
+	if id, err := p.store.GetDailyWord(date, string(period)); err == nil && !done[id] {
 		return p.wordByID(id)
 	}
 
-	// 2) 确定性选词
-	id, err := p.pickWordID(date, string(period))
+	id, err := p.pickWordID(date, string(period), done)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +114,8 @@ func (p *WordProvider) DailyWord(date string, period Period) (*WordEntry, error)
 }
 
 // pickWordID 按 (date, period) 确定性哈希选词。
-func (p *WordProvider) pickWordID(date, period string) (int64, error) {
+// done 中的词会被跳过，从哈希下标起向后找第一个还没在当天学完的词。
+func (p *WordProvider) pickWordID(date, period string, done map[int64]bool) (int64, error) {
 	total, err := p.store.CountWords()
 	if err != nil {
 		return 0, err
@@ -122,14 +126,19 @@ func (p *WordProvider) pickWordID(date, period string) (int64, error) {
 	seed := fmt.Sprintf("%s|%s", date, period)
 	h := fnv.New64a()
 	h.Write([]byte(seed))
-	idx := h.Sum64() % uint64(total)
+	start := h.Sum64() % uint64(total)
 
-	// 取第 idx 个词（按 id 排序，稳定）
-	id, err := p.store.WordIDAt(int64(idx))
-	if err != nil {
-		return 0, err
+	for step := uint64(0); step < uint64(total); step++ {
+		id, err := p.store.WordIDAt(int64((start + step) % uint64(total)))
+		if err != nil {
+			return 0, err
+		}
+		if done[id] {
+			continue
+		}
+		return id, nil
 	}
-	return id, nil
+	return 0, fmt.Errorf("aggregator: 今日可选词已用完")
 }
 
 // WordByID 按词库 id 读取词条并组装为 WordEntry（含截断、音标规整、释义兜底）。

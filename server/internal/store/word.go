@@ -76,6 +76,31 @@ func (s *Store) GetDailyWord(date, period string) (int64, error) {
 	return wordID, nil
 }
 
+// WordDoneIDs 返回某一天已在后台标记为「学完、今天不再展示」的词 id。
+func (s *Store) WordDoneIDs(date string) (map[int64]bool, error) {
+	rows, err := s.db.Query(`SELECT word_id FROM word_done WHERE date = ?`, date)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// MarkWordDone 把词记入某一天的「已学完」名单。重复标记无效果。
+func (s *Store) MarkWordDone(date string, wordID int64) error {
+	_, err := s.db.Exec(`INSERT INTO word_done (date, word_id) VALUES (?, ?)
+		ON CONFLICT(date, word_id) DO NOTHING`, date, wordID)
+	return err
+}
+
 // PutDailyWord 写入每日词（date+period 主键，UPSERT）。
 func (s *Store) PutDailyWord(date, period string, wordID int64) error {
 	_, err := s.db.Exec(`INSERT INTO word_daily (date, period, word_id) VALUES (?, ?, ?)

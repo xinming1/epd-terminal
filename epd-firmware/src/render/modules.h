@@ -123,9 +123,12 @@ void drawClockInRegion(Adafruit_GFX& canvas, int16_t reg_x, int16_t reg_y,
                        int16_t box_x, int16_t box_y, int16_t box_w, int16_t box_h,
                        const char* clock);
 
-// 绘制单词模块。默认画两张固定槽位词卡（items[0]、items[1]）。
-// side_by_side 为真时左右各半、中间竖短线（竖屏）；为假时上下各半、中间横短线（横屏）。
-// 缺省或解析失败按横屏。kUseWordCards 为 false 时回退到旧的列表绘制，忽略该参数。
+// 绘制单词模块。默认画两张词卡（items[0]、items[1]）。
+// side_by_side 为真时左右各半、中间竖短线（竖屏）。
+// 为假时上下叠放（横屏）：按内容分高度，放得下就不缩小例句；
+// 放不下时只把更高的那张例句降一档。分隔线画在两张卡的交界。
+// 只有一张卡时用整块词区。缺省或解析失败按横屏。
+// kUseWordCards 为 false 时回退到旧的列表绘制，忽略该参数。
 void drawWordModule(Adafruit_GFX& gfx, const WordModuleData& data,
                     int16_t x, int16_t y, int16_t w, int16_t h,
                     bool side_by_side = false);

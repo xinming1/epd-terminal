@@ -37,6 +37,7 @@ func NewRouter(s *store.Store, cfg *config.Config) *gin.Engine {
 		device.GET("/state", srv.stateHandler)          // T08
 		device.GET("/version", srv.versionHandler)      // T08
 		device.POST("/heartbeat", srv.heartbeatHandler) // T08
+		device.POST("/logs", srv.deviceLogsHandler)     // 设备日志，与心跳分开上传
 		// 通配 *id：拼合图 id 形如 composed/<hash>（含斜杠），:id 无法匹配
 		device.GET("/image/*id", srv.imageDownloadHandler)         // T07/T08 三色位图下载
 		device.GET("/firmware/part", srv.firmwarePartHandler)      // T09
@@ -58,7 +59,8 @@ func NewRouter(s *store.Store, cfg *config.Config) *gin.Engine {
 		adminWrite.PUT("/settings", srv.settingsPutHandler)                       // T10
 		adminWrite.POST("/weather/city/search", srv.weatherCitySearchPostHandler) // 城市搜索（带表单 key/host）
 		adminWrite.POST("/words/import", srv.wordsImportHandler)                  // 词库导入
-		adminWrite.POST("/bundle", srv.bundleImportHandler)                    // 一次性数据包导入
+		adminWrite.POST("/words/today/learned", srv.wordsTodayLearnedHandler)     // 标记今日词已学并刷新设备
+		adminWrite.POST("/bundle", srv.bundleImportHandler)                       // 一次性数据包导入
 		adminWrite.POST("/preview", srv.previewHandler)                           // 画面预览（可带未保存草稿）
 		adminWrite.PUT("/device/:id", srv.devicePutHandler)                       // T10
 		adminWrite.DELETE("/device/:id", srv.deviceDeleteHandler)                 // T10
@@ -81,9 +83,11 @@ func NewRouter(s *store.Store, cfg *config.Config) *gin.Engine {
 		adminRead.GET("/settings", srv.settingsGetHandler)           // T10
 		adminRead.GET("/weather/city", srv.weatherCitySearchHandler) // 城市搜索
 		adminRead.GET("/words", srv.wordsStatsHandler)               // 词库统计
+		adminRead.GET("/words/today", srv.wordsTodayHandler)         // 今日单词预览
 		adminRead.GET("/preview/image/*id", srv.previewImageHandler) // 预览用拼合图 PNG
 		adminRead.GET("/device", srv.deviceListHandler)              // T10
 		adminRead.GET("/firmware", srv.firmwareListHandler)          // T09
+		adminRead.GET("/logs", srv.adminLogsHandler)                 // 设备日志
 	}
 
 	// ---------- 管理后台前端（T19，go:embed 内嵌） ----------

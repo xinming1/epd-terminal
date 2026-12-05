@@ -98,6 +98,16 @@ func (s *Store) TouchLastSeen(id string, ts time.Time) error {
 	return err
 }
 
+// FirstDeviceID 返回 id 最小的一台设备。没有设备时返回空字符串。
+func (s *Store) FirstDeviceID() (string, error) {
+	var id string
+	err := s.db.QueryRow(`SELECT id FROM devices ORDER BY id ASC LIMIT 1`).Scan(&id)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	return id, err
+}
+
 // ListDevices 列出所有设备。
 func (s *Store) ListDevices() ([]*Device, error) {
 	rows, err := s.db.Query(`SELECT id, token, name, version, orientation, last_seen_at, created_at FROM devices`)

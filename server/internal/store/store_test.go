@@ -21,8 +21,8 @@ func newTestStore(t *testing.T) *Store {
 // TestTablesExist 验证基础表和 device_ota 都存在，字段与 SDS §6.2 一致（含 memos 补充）。
 func TestTablesExist(t *testing.T) {
 	s := newTestStore(t)
-	expected := []string{"devices", "words", "word_daily", "review_progress",
-		"layouts", "images", "settings", "heartbeats", "firmware", "memos", "device_ota"}
+	expected := []string{"devices", "words", "word_daily", "review_progress", "word_done",
+		"layouts", "images", "settings", "heartbeats", "firmware", "memos", "device_ota", "device_logs"}
 
 	for _, tbl := range expected {
 		var name string
@@ -60,6 +60,7 @@ func TestTablesExist(t *testing.T) {
 	checkColumns("devices", []string{"id", "token", "name", "version", "orientation", "last_seen_at", "created_at"})
 	checkColumns("words", []string{"id", "word", "phonetic", "pos", "meaning_zh", "meaning_en", "example_en", "example_zh", "source"})
 	checkColumns("word_daily", []string{"date", "period", "word_id"})
+	checkColumns("word_done", []string{"date", "word_id"})
 	checkColumns("review_progress", []string{"word_id", "first_learned", "review_count", "next_review_at", "last_reviewed"})
 	checkColumns("layouts", []string{"id", "device_id", "orientation", "payload", "updated_at"})
 	checkColumns("images", []string{"id", "content_hash", "orig_path", "bitmap_path", "width", "height", "created_at"})
@@ -68,6 +69,7 @@ func TestTablesExist(t *testing.T) {
 	checkColumns("firmware", []string{"version", "path", "size", "sha256", "forced", "status", "created_at"})
 	checkColumns("memos", []string{"id", "device_id", "text", "created_at", "updated_at"})
 	checkColumns("device_ota", []string{"device_id", "running_sha256", "target_version", "stage", "error", "updated_at"})
+	checkColumns("device_logs", []string{"id", "device_id", "boot_nonce", "seq", "boot_id", "level", "tag", "message", "uptime_ms", "epoch", "received_at"})
 }
 
 // TestMigrationIdempotent 验证重复启动不报错、不丢数据。

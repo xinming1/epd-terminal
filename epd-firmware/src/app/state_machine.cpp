@@ -147,6 +147,15 @@ RefreshTrigger StateMachine::tick(bool key_pressed, bool key_long_press) {
   return RefreshTrigger::None;
 }
 
+void StateMachine::noteContentDrawn() {
+  uint32_t now = clock_.now();
+  first_ready_ = false;
+  last_word_at_ = now;
+  last_calendar_at_ = now;
+  last_weather_at_ = now;
+  last_time_at_ = now;
+}
+
 void StateMachine::onFetchDone(bool version_changed) {
   // version 变化 → 下次 tick 由宿主触发一次 VersionChanged 全刷
   // 这里仅记录；实际「拉取完整 state」动作由宿主依据 version 对比决定。

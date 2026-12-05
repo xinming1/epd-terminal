@@ -411,6 +411,29 @@
           </div>
         </div>
 
+        <div class="panel" style="grid-column: 1 / -1;">
+          <h3>今日单词</h3>
+          <p class="sub">设备今天会显示的词。标记已学后，这些词进入复习计划，今天不再出现，并通知所有设备在下次联网时换成下一批。</p>
+          <p class="hint" style="margin-bottom:10px;">按布局页里选中的目标设备排词。没选设备时，用第一台已注册设备的单词区域。</p>
+          <div class="row" style="margin-bottom:10px;">
+            <button class="btn" :disabled="todayBusy" @click="loadTodayWords">刷新列表</button>
+            <button class="btn primary" :disabled="todayBusy || !todayWords.length" @click="markTodayLearned">标记已学并刷新设备</button>
+            <span class="hint" v-if="todayMeta">{{ todayMeta }}</span>
+          </div>
+          <table class="device-table" v-if="todayWords.length">
+            <thead><tr><th>类型</th><th>单词</th><th>释义</th><th>例句</th></tr></thead>
+            <tbody>
+              <tr v-for="w in todayWords" :key="w.id">
+                <td>{{ todayKindText(w.kind) }}</td>
+                <td><b>{{ w.word }}</b> <span class="hint">{{ w.phonetic }}</span></td>
+                <td>{{ w.meaning }}</td>
+                <td class="hint">{{ w.example && w.example.zh }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="hint" v-else>今天还没有可显示的单词。</div>
+        </div>
+
         <div class="panel">
           <h3>词库</h3>
           <p class="sub">当前词库共 <b>{{ wordCount }}</b> 个单词。词库为空时，设备的单词模块会显示「今日暂无单词」。</p>
@@ -498,6 +521,28 @@
               <td style="color:var(--danger);">{{ d.error || '' }}</td>
             </tr>
             <tr v-if="!fwDevices.length"><td colspan="7" class="hint">暂无设备。</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <h3>设备日志</h3>
+        <p class="sub">设备在 0:00、14:00 或单击按键联网时自行上传。电量采样是 info；复位（panic、看门狗、掉电）、刷屏失败、联网和升级失败是 warn / error，用来判断故障。</p>
+        <table class="device-table">
+          <thead>
+            <tr>
+              <th>收到时间</th><th>设备</th><th>级别</th><th>来源</th><th>内容</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in deviceLogs" :key="row.id">
+              <td class="hint">{{ (row.received_at || '').replace('T', ' ').slice(0, 19) }}</td>
+              <td>{{ row.device_name || row.device_id }}</td>
+              <td :style="logLevelStyle(row.level)">{{ logLevelText(row.level) }}</td>
+              <td>{{ row.tag }}</td>
+              <td style="font-family:ui-monospace,monospace;">{{ row.message }}</td>
+            </tr>
+            <tr v-if="!deviceLogs.length"><td colspan="5" class="hint">还没有日志。新固件联网后会出现。</td></tr>
           </tbody>
         </table>
       </div>
@@ -804,9 +849,7 @@ const EpdPreview = (() => {
     return drawWordEntry(scratchCtx, e, x, y, w, withExample) - y;
   }
 
-  // 单词模块 = 词条列表（与固件 drawWordModule 同一规则）：
-  //   整条放得下才画，放不下就停；第一条放不下时先去掉例句再画（仍放不下则按真机一样画出界，便于发现）。
-  // 返回警告：放不下的词条、屏上字库没有的字。
+  // 词卡与固件 layoutWordCard / budgetStackedCards 同一规则。
   function cardFontSize(ctx, word, maxW) {
     const steps = [36, 28, 22];
     for (const s of steps) {
@@ -815,12 +858,15 @@ const EpdPreview = (() => {
     }
     return 22;
   }
-  // 中文按行居中。px 是字号格（词卡 20，其余 16），lineH 是行距。基线超过 bottom 的行不画。
-  function drawZhCentered(ctx, text, boxX, baseline, boxW, maxLines, bottom, px = 16, lineH = 22) {
+  // 中文按行居中。px 是字号格（词卡大号 20，小号和其余 16），lineH 是行距。
+  // 基线超过 bottom 的行不排。draw 为 false 时只折行。返回已排进行数。
+  function drawZhCentered(ctx, text, boxX, baseline, boxW, maxLines, bottom, px = 16, lineH = 22, draw = true) {
     let rest = Array.from(text || '');
     let y = baseline;
+    let lines = 0;
+    const limit = (bottom === undefined || bottom === null) ? 32767 : bottom;
     for (let line = 0; line < maxLines && rest.length; line++) {
-      if (bottom && y > bottom) break;
+      if (y > limit) break;
       let n = 0;
       let s = '';
       while (n < rest.length) {
@@ -831,82 +877,140 @@ const EpdPreview = (() => {
         if (cnWidth(s, px) > boxW) break;
       }
       if (!s) break;
-      cnDraw(ctx, boxX + Math.max(0, (boxW - cnWidth(s, px)) / 2), y, s, BLACK, px);
+      if (draw) cnDraw(ctx, boxX + Math.max(0, (boxW - cnWidth(s, px)) / 2), y, s, BLACK, px);
       rest = rest.slice(n);
       y += lineH;
+      lines++;
     }
+    return lines;
   }
-  function drawWordCard(ctx, e, x, y, w, avoidClock, bottom) {
-    const maxW = Math.max(16, w - 32);
+  // 与固件 exampleStyle 一致：0 大号，1 只缩小例句和例句译文。
+  function exampleStyle(level) {
+    if (level === 0) return { en: 3, line: 26, glyph: 24, zhPx: 20, zhLine: 24, zhBase: 20 };
+    return { en: 2, line: 18, glyph: 16, zhPx: 16, zhLine: 22, zhBase: 16 };
+  }
+  const CARD_PAD = 8;
+  function layoutEnCard(ctx, text, target, boxX, y, boxW, bottom, size, lineH, glyph, draw) {
+    if (!text || boxW <= 0) return 0;
+    const space = 6 * size;
+    const tokens = String(text).split(/ +/).filter(Boolean);
+    let line = [];
+    let lineW = 0;
+    let rowY = y;
+    let lines = 0;
+    const flush = (row) => {
+      if (!line.length) return;
+      if (draw && row + glyph <= bottom) {
+        const total = Math.max(0, lineW - space);
+        let cx = boxX + Math.max(0, (boxW - total) / 2);
+        const hit = (target || '').toLowerCase();
+        line.forEach(tok => {
+          const bare = tok.text.replace(/[^A-Za-z0-9]+$/, '').toLowerCase();
+          gfxDraw(ctx, cx, row, tok.text, size, bare && bare === hit ? RED : BLACK);
+          cx += tok.w + space;
+        });
+      }
+      line = [];
+      lineW = 0;
+    };
+    if (rowY + glyph > bottom) return 0;
+    for (const tok of tokens) {
+      if (lines >= 2) break;
+      const tw = gfxWidth(tok, size) || tok.length * 6 * size;
+      if (line.length && lineW + tw > boxW) {
+        flush(rowY);
+        lines++;
+        rowY += lineH;
+        if (lines >= 2 || rowY + glyph > bottom) break;
+      }
+      if (rowY + glyph > bottom || lines >= 2) break;
+      line.push({ text: tok, w: tw });
+      lineW += tw + space;
+    }
+    if (line.length && lines < 2 && rowY + glyph <= bottom) {
+      flush(rowY);
+      lines++;
+    }
+    return lines * lineH;
+  }
+  // 排一张词卡。draw 为 false 时不画像素。返回内容底边，减去 y 即所需高度。
+  function layoutWordCard(ctx, e, x, y, w, avoidClock, bottom, level, draw) {
+    const maxW = w - 32;
+    if (maxW < 16) return y;
+    const st = exampleStyle(level);
     const size = cardFontSize(ctx, e.word || '', maxW);
     ctx.font = '700 ' + size + 'px Arial, "Helvetica Neue", sans-serif';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillStyle = BLACK;
-    const tw = ctx.measureText(e.word || '').width;
-    const tx = x + (w - tw) / 2;
     const baseline = y + 10 + (avoidClock ? 28 : 0) + size;
-    ctx.fillText(e.word || '', tx, baseline);
-    ctx.fillStyle = RED;
-    ctx.fillRect(tx, baseline + 6, tw, 2);
+    if (draw) {
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = BLACK;
+      const tw = ctx.measureText(e.word || '').width;
+      const tx = x + (w - tw) / 2;
+      ctx.fillText(e.word || '', tx, baseline);
+      ctx.fillStyle = RED;
+      ctx.fillRect(tx, baseline + 6, tw, 2);
+    }
     let cy = baseline + 16;
     const innerX = x + 8, innerW = w - 16;
-    const limit = bottom || 32767;
+    const limit = (bottom === undefined || bottom === null) ? 32767 : bottom;
     if (e.phonetic) {
-      const adv = 10;
-      const count = Array.from(e.phonetic).length;
-      let pw = Math.min(innerW, count * adv);
-      if (cy + 20 <= limit) drawPhonetic(ctx, x + (w - pw) / 2, cy + 20, innerW, e.phonetic, true);
+      if (draw && cy + 20 <= limit) {
+        const adv = 10;
+        const count = Array.from(e.phonetic).length;
+        const pw = Math.min(innerW, count * adv);
+        drawPhonetic(ctx, x + (w - pw) / 2, cy + 20, innerW, e.phonetic, true);
+      }
       cy += 24;
     }
     if (e.meaning) {
-      drawZhCentered(ctx, e.meaning, innerX, cy + 20, innerW, 1, limit, 20, 24);
+      if (draw) drawZhCentered(ctx, e.meaning, innerX, cy + 20, innerW, 1, limit, 20, 24, true);
       cy += 24;
     }
     const ex = e.example || {};
-    if (avoidClock && ex.en) cy -= 4;
+    let tail = cy;
     if (ex.en) {
-      const EX = 3, LINE = 26, SPACE = 18, GLYPH = 24;
-      const tokens = String(ex.en).split(/ +/).filter(Boolean);
-      let line = [];
-      let lineW = 0;
-      let rowY = cy;
-      let lines = 0;
-      const flush = (row) => {
-        if (!line.length || row + GLYPH > limit) return;
-        const total = Math.max(0, lineW - SPACE);
-        let cx = innerX + (innerW - total) / 2;
-        const hit = (e.word || '').toLowerCase();
-        line.forEach(tok => {
-          const bare = tok.text.replace(/[^A-Za-z0-9]+$/, '').toLowerCase();
-          gfxDraw(ctx, cx, row, tok.text, EX, bare && bare === hit ? RED : BLACK);
-          cx += tok.w + SPACE;
-        });
-      };
-      if (rowY + GLYPH <= limit) {
-        tokens.forEach(tok => {
-          if (lines >= 2) return;
-          const tw = gfxWidth(tok, EX) || tok.length * 6 * EX;
-          if (line.length && lineW + tw > innerW) {
-            flush(rowY);
-            lines++;
-            rowY += LINE;
-            line = [];
-            lineW = 0;
-            if (lines >= 2 || rowY + GLYPH > limit) return;
-          }
-          if (rowY + GLYPH > limit || lines >= 2) return;
-          line.push({ text: tok, w: tw });
-          lineW += tw + SPACE;
-        });
-        if (line.length && lines < 2 && rowY + GLYPH <= limit) {
-          flush(rowY);
-          lines++;
-          rowY += LINE;
-        }
-      }
-      cy = rowY;
+      if (!avoidClock) cy += 4;
+      cy += layoutEnCard(ctx, ex.en, e.word, innerX, cy, innerW, limit, st.en, st.line, st.glyph, draw);
+      tail = cy;
     }
-    if (ex.zh) drawZhCentered(ctx, ex.zh, innerX, cy + 20, innerW, 2, limit, 20, 24);
+    if (ex.zh) {
+      const base = cy + st.zhBase;
+      const lines = drawZhCentered(ctx, ex.zh, innerX, base, innerW, 2, limit, st.zhPx, st.zhLine, draw);
+      if (lines > 0) tail = base + (lines - 1) * st.zhLine;
+    }
+    return tail + CARD_PAD;
+  }
+  // 与固件 budgetStackedCards 同一整数规则。need[i][0] 大号，need[i][1] 小号。
+  function budgetStacked(moduleH, need) {
+    const level = [0, 0];
+    const hs = [0, 0];
+    for (let step = 0; step < 3; step++) {
+      hs[0] = need[0][level[0]];
+      hs[1] = need[1][level[1]];
+      if (hs[0] < 0) hs[0] = 0;
+      if (hs[1] < 0) hs[1] = 0;
+      if (hs[0] + hs[1] <= moduleH) break;
+      let pick = -1;
+      if (level[0] < 1 && level[1] < 1) pick = hs[0] >= hs[1] ? 0 : 1;
+      else if (level[0] < 1) pick = 0;
+      else if (level[1] < 1) pick = 1;
+      else break;
+      level[pick] = 1;
+    }
+    const total = hs[0] + hs[1];
+    let ch0;
+    let ch1;
+    if (total <= moduleH) {
+      const extra = moduleH - total;
+      ch0 = hs[0] + Math.floor(extra / 2);
+      ch1 = moduleH - ch0;
+    } else {
+      ch0 = total > 0 ? Math.floor(moduleH * hs[0] / total) : Math.floor(moduleH / 2);
+      if (ch0 < 1) ch0 = 1;
+      if (ch0 > moduleH - 1) ch0 = moduleH - 1;
+      ch1 = moduleH - ch0;
+    }
+    return { level: level, h: [ch0, ch1] };
   }
   function drawWord(ctx, m, screen) {
     const warnings = [];
@@ -918,21 +1022,41 @@ const EpdPreview = (() => {
       cnDraw(ctx, m.x + (m.w - cnWidth(label)) / 2, m.y + m.h / 2, label, BLACK);
       return warnings;
     }
-    // 竖屏（高大于宽）左右并排；横屏上下叠放。不看词区自己的宽高。
+    // 竖屏（高大于宽）左右并排；横屏上下按内容分高度。不看词区自己的宽高。
     const scr = screen || { width: 800, height: 480 };
     const side = scr.height > scr.width;
     const n = Math.min(2, items.length);
-    for (let i = 0; i < n; i++) {
-      let cx = m.x, cy = m.y, cw = m.w, ch = m.h;
-      if (side) { cw = m.w / 2; cx = m.x + i * cw; }
-      else { ch = m.h / 2; cy = m.y + i * ch; }
-      const avoid = side ? (i === n - 1) : (i === 0);
-      drawWordCard(ctx, items[i], cx, cy, cw, avoid, cy + ch);
-    }
-    if (items.length >= 2) {
+    if (!side && n === 2) {
+      const need = [];
+      for (let i = 0; i < 2; i++) {
+        const avoid = i === 0;
+        need.push([0, 1].map(lv => layoutWordCard(ctx, items[i], m.x, m.y, m.w, avoid, 32767, lv, false) - m.y));
+      }
+      const b = budgetStacked(m.h, need);
+      let cy = m.y;
+      for (let i = 0; i < 2; i++) {
+        layoutWordCard(ctx, items[i], m.x, cy, m.w, i === 0, cy + b.h[i], b.level[i], true);
+        cy += b.h[i];
+      }
       ctx.fillStyle = BLACK;
-      if (side) ctx.fillRect(m.x + m.w / 2, m.y + m.h / 2 - 60, 1, 120);
-      else ctx.fillRect(m.x + (m.w - 200) / 2, m.y + m.h / 2, 200, 1);
+      ctx.fillRect(m.x + (m.w - 200) / 2, m.y + b.h[0], 200, 1);
+    } else {
+      for (let i = 0; i < n; i++) {
+        let cx = m.x, cy = m.y, cw = m.w, ch = m.h;
+        let avoid = true;
+        if (side && n === 2) {
+          cw = m.w / 2;
+          cx = m.x + i * cw;
+          avoid = i === n - 1;
+        }
+        const large = layoutWordCard(ctx, items[i], cx, cy, cw, avoid, 32767, 0, false) - cy;
+        const lv = large > ch ? 1 : 0;
+        layoutWordCard(ctx, items[i], cx, cy, cw, avoid, cy + ch, lv, true);
+      }
+      if (side && n === 2) {
+        ctx.fillStyle = BLACK;
+        ctx.fillRect(m.x + m.w / 2, m.y + m.h / 2 - 60, 1, 120);
+      }
     }
     for (const e of items) {
       const g = e.missing_glyphs;
@@ -1093,11 +1217,15 @@ createApp({
     const wordBusy = ref(false);
     const wordMsg = ref('');
     const wordFileInput = ref(null);
+    const todayWords = ref([]);
+    const todayBusy = ref(false);
+    const todayMeta = ref('');
     const devices = ref([]);
 
     // ---------- 固件页 ----------
     const firmwares = ref([]);
     const fwDevices = ref([]);
+    const deviceLogs = ref([]);
     const fwVersion = ref('');
     const fwFile = ref(null);
     const fwFileName = ref('');
@@ -1138,6 +1266,7 @@ createApp({
         if (p !== null) { authPass.value = p; localStorage.setItem('epd_admin_pass', p); }
       }
       await bootstrap();
+      if (tab.value === 'settings') loadTodayWords();
       if (tab.value === 'firmware') {
         if (!fwVersion.value) fwVersion.value = defaultFwVersion();
         loadFirmware();
@@ -1599,6 +1728,47 @@ createApp({
       }
     }
 
+    // ---------- 今日单词 ----------
+    function todayKindText(k) {
+      return { new: '新词', review: '复习', extra: '补位' }[k] || k;
+    }
+    function todayPeriodText(p) {
+      return p === 'pm' ? '下午' : '上午';
+    }
+    function applyToday(d) {
+      todayWords.value = (d && d.words) || [];
+      if (!d) { todayMeta.value = ''; return; }
+      const n = todayWords.value.length;
+      todayMeta.value = (d.date || '') + ' ' + todayPeriodText(d.period) + (n ? (' · ' + n + ' 个') : '');
+    }
+    async function loadTodayWords() {
+      todayBusy.value = true;
+      try {
+        const q = deviceId.value ? ('?device_id=' + encodeURIComponent(deviceId.value)) : '';
+        const data = await api('GET', '/api/v1/admin/words/today' + q);
+        applyToday(data.data);
+      } catch (e) {
+        todayWords.value = [];
+        todayMeta.value = '';
+        toastShow('读取今日单词失败：' + e.message, 'err');
+      } finally { todayBusy.value = false; }
+    }
+    async function markTodayLearned() {
+      if (!todayWords.value.length) return;
+      if (!confirm('把当前这 ' + todayWords.value.length + ' 个词记为已学？它们会进入复习计划，今天不再显示。设备下次联网时会换成下一批。')) return;
+      todayBusy.value = true;
+      try {
+        const data = await api('POST', '/api/v1/admin/words/today/learned', { device_id: deviceId.value });
+        const d = data.data || {};
+        applyToday(d.today);
+        const n = d.devices || 0;
+        toastShow('已标记 ' + (d.marked || 0) + ' 个词' + (n ? ('，' + n + ' 台设备下次联网时刷新') : ''));
+        await loadDevices();
+      } catch (e) {
+        toastShow('标记失败：' + e.message, 'err');
+      } finally { todayBusy.value = false; }
+    }
+
     // ---------- 词库 ----------
     async function loadWordCount() {
       try {
@@ -1710,6 +1880,22 @@ createApp({
       }
       if (!hot) stopFwPoll();
     }
+    function logLevelText(level) {
+      return { info: '信息', warn: '警告', error: '错误' }[level] || level || '';
+    }
+    function logLevelStyle(level) {
+      if (level === 'error') return { color: 'var(--danger)', fontWeight: '600' };
+      if (level === 'warn') return { color: '#9a6700', fontWeight: '600' };
+      return { color: 'var(--muted)' };
+    }
+    async function loadDeviceLogs() {
+      try {
+        const data = await api('GET', '/api/v1/admin/logs');
+        deviceLogs.value = (data.data && data.data.logs) || [];
+      } catch (e) {
+        deviceLogs.value = [];
+      }
+    }
     async function loadFirmware() {
       try {
         const data = await api('GET', '/api/v1/admin/firmware');
@@ -1719,6 +1905,7 @@ createApp({
       } catch (e) {
         fwMsg.value = '读取固件列表失败：' + e.message;
       }
+      loadDeviceLogs();
     }
     function onFwFile(ev) {
       const file = ev.target.files && ev.target.files[0];
@@ -1760,6 +1947,7 @@ createApp({
       const next = '#' + t;
       if (location.hash !== next) history.replaceState(null, '', next);
       stopFwPoll();
+      if (t === 'settings') loadTodayWords();
       if (t === 'firmware') {
         if (!fwVersion.value) fwVersion.value = defaultFwVersion();
         loadFirmware();
@@ -1779,9 +1967,11 @@ createApp({
       saveSettings, addMemo, deleteMemo, refreshDevice, deleteDevice,
       cityKeyword, cityResults, searchCity, pickCity, cityBlur, cityMsg, cityReady,
       wordCount, wordBusy, wordMsg, wordFileInput, importCet4, onWordFile,
+      todayWords, todayBusy, todayMeta, todayKindText, loadTodayWords, markTodayLearned,
       bundleFile, bundleFileName, bundleBusy, bundleMsg, bundleFileInput, onBundleFile, uploadBundle,
       firmwares, fwDevices, fwVersion, fwFile, fwFileName, fwFileInput, fwBusy, fwMsg, fwCurrent,
       fwSizeText, fwStageText, fwRunningText, onFwFile, uploadFirmware, stopFirmware,
+      deviceLogs, logLevelText, logLevelStyle,
       preview, previewCanvas, openPreview,
     };
   }

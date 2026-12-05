@@ -785,10 +785,12 @@ static PickedWordFont pickWordFont(const char* word, int16_t max_w) {
 }
 
 // 居中画最多 max_lines 行中文。enlarge 时按 5/4 放到约 20px，行距 24，否则行距 22。
-// 基线超过 bottom 的行不画。遇到换行另起一行，换行符不送进 u8g2。超出截断。返回占用高度。
+// 基线超过 bottom 的行不画。遇到换行另起一行，换行符不送进 u8g2。超出截断。
+// draw 为 false 时只折行、不画像素。返回值是已排进行数乘行距。
 static int16_t drawZhCentered(int16_t box_x, int16_t baseline, int16_t box_w,
                               const char* text, int max_lines, bool center = true,
-                              int16_t bottom = 32767, bool enlarge = false) {
+                              int16_t bottom = 32767, bool enlarge = false,
+                              bool draw = true) {
   if (!text || !text[0] || max_lines <= 0 || box_w <= 0) return 0;
   g_cn_font.setFont(u8g2_font_wqy16_t_gb2312);
   g_cn_font.setColor(GxEPD_BLACK);
@@ -828,7 +830,7 @@ static int16_t drawZhCentered(int16_t box_x, int16_t baseline, int16_t box_w,
       visible_end = cut;
       if (used > box_w) break;
     }
-    if (visible_end > p) {
+    if (draw && visible_end > p) {
       char buf[160];
       size_t n = (size_t)(visible_end - p);
       if (n >= sizeof(buf)) n = sizeof(buf) - 1;
@@ -848,16 +850,16 @@ static int16_t drawZhCentered(int16_t box_x, int16_t baseline, int16_t box_w,
   return used_h;
 }
 
-// 英文例句居中，最多 2 行，目标词红色。textSize 3（约 24px），行高 26。
-// 一行的字底超过 bottom 就不画。返回占用高度。
+// 英文例句居中，最多 2 行，目标词红色。
+// 大号 textSize 3、行高 26；小号 textSize 2、行高 18。
+// 一行的字底超过 bottom 就不画。draw 为 false 时只折行。返回占用高度。
 static int16_t drawEnCard(Adafruit_GFX& gfx, const char* text, const char* target,
-                          int16_t box_x, int16_t y, int16_t box_w, int16_t bottom) {
+                          int16_t box_x, int16_t y, int16_t box_w, int16_t bottom,
+                          uint8_t text_size, int16_t line_h, int16_t glyph_h,
+                          bool draw) {
   if (!text || !text[0] || box_w <= 0) return 0;
-  const uint8_t kExSize = 3;
-  const int16_t kLineH = 26;
-  const int16_t kGlyphH = 24;
-  const int16_t kSpaceW = 6 * kExSize;
-  gfx.setTextSize(kExSize);
+  const int16_t kSpaceW = 6 * (int16_t)text_size;
+  gfx.setTextSize(text_size);
   struct Tok {
     const char* s;
     int16_t w;
@@ -869,30 +871,32 @@ static int16_t drawEnCard(Adafruit_GFX& gfx, const char* text, const char* targe
   const char* p = text;
   auto flush = [&](int16_t row_y) {
     if (n <= 0) return;
-    int16_t total = line_w - kSpaceW;
-    if (total < 0) total = 0;
-    int16_t cx = box_x + (box_w - total) / 2;
-    for (int i = 0; i < n; ++i) {
-      char tok[64];
-      size_t tl = 0;
-      const char* s = line[i].s;
-      while (s[tl] && s[tl] != ' ' && tl + 1 < sizeof(tok)) {
-        tok[tl] = s[tl];
-        ++tl;
+    if (draw) {
+      int16_t total = line_w - kSpaceW;
+      if (total < 0) total = 0;
+      int16_t cx = box_x + (box_w - total) / 2;
+      for (int i = 0; i < n; ++i) {
+        char tok[64];
+        size_t tl = 0;
+        const char* s = line[i].s;
+        while (s[tl] && s[tl] != ' ' && tl + 1 < sizeof(tok)) {
+          tok[tl] = s[tl];
+          ++tl;
+        }
+        tok[tl] = '\0';
+        gfx.setCursor(cx, row_y);
+        if (isWordEqual(tok, target)) gfx.setTextColor(GxEPD_RED);
+        else gfx.setTextColor(GxEPD_BLACK);
+        gfx.print(tok);
+        cx += line[i].w + kSpaceW;
       }
-      tok[tl] = '\0';
-      gfx.setCursor(cx, row_y);
-      if (isWordEqual(tok, target)) gfx.setTextColor(GxEPD_RED);
-      else gfx.setTextColor(GxEPD_BLACK);
-      gfx.print(tok);
-      cx += line[i].w + kSpaceW;
     }
     n = 0;
     line_w = 0;
   };
 
   int16_t row_y = y;
-  if (row_y + kGlyphH > bottom) {
+  if (row_y + glyph_h > bottom) {
     gfx.setTextColor(GxEPD_BLACK);
     gfx.setTextSize(1);
     return 0;
@@ -910,14 +914,14 @@ static int16_t drawEnCard(Adafruit_GFX& gfx, const char* text, const char* targe
     int16_t x1, y1;
     uint16_t tw, th;
     gfx.getTextBounds(tok, 0, 0, &x1, &y1, &tw, &th);
-    if (tw == 0) tw = (uint16_t)(tl * 6 * kExSize);
+    if (tw == 0) tw = (uint16_t)(tl * 6 * text_size);
     if (n > 0 && line_w + (int16_t)tw > box_w) {
       flush(row_y);
       lines++;
-      row_y += kLineH;
-      if (lines >= 2 || row_y + kGlyphH > bottom) break;
+      row_y += line_h;
+      if (lines >= 2 || row_y + glyph_h > bottom) break;
     }
-    if (row_y + kGlyphH > bottom) break;
+    if (row_y + glyph_h > bottom) break;
     if (n < 24) {
       line[n].s = ts;
       line[n].w = (int16_t)tw;
@@ -925,75 +929,150 @@ static int16_t drawEnCard(Adafruit_GFX& gfx, const char* text, const char* targe
       line_w += (int16_t)tw + kSpaceW;
     }
   }
-  if (n > 0 && lines < 2 && row_y + kGlyphH <= bottom) {
+  if (n > 0 && lines < 2 && row_y + glyph_h <= bottom) {
     flush(row_y);
     lines++;
   }
   gfx.setTextColor(GxEPD_BLACK);
   gfx.setTextSize(1);
-  return lines * kLineH;
+  return lines * line_h;
 }
 
-static void drawWordCard(Adafruit_GFX& gfx, const WordEntry& e,
-                         int16_t x, int16_t y, int16_t w, int16_t h,
-                         bool avoid_clock) {
-  // 时钟在右上角。整张卡下移，单词、红线和下面的内容都按整卡宽度居中。
-  const int16_t card_bottom = y + h;
+// 例句两档。0 是现在的大号；1 把英文例句和中文译文缩小，单词、音标、词义不动。
+struct ExampleStyle {
+  uint8_t en_size;
+  int16_t en_line;
+  int16_t en_glyph;
+  bool zh_enlarge;
+  int16_t zh_step;
+  int16_t zh_base;
+};
+
+static ExampleStyle exampleStyle(uint8_t level) {
+  if (level == 0) return {3, 26, 24, true, 24, 20};
+  return {2, 18, 16, false, 22, 16};
+}
+
+// 最后一行基线之下留 8px，盖住文泉驿放大后约 7px 的降部，避免贴住分隔线。
+static const int16_t kCardContentPad = 8;
+
+// 排一张词卡。draw 为 false 时不画像素。
+// 测量自然高度时 bottom 传 32767，返回值减去 y 就是所需高度。
+static int16_t layoutWordCard(Adafruit_GFX& gfx, const WordEntry& e,
+                              int16_t x, int16_t y, int16_t w,
+                              bool avoid_clock, int16_t bottom,
+                              uint8_t example_level, bool draw) {
   const int16_t max_w = w - 32;
-  if (max_w < 16) return;
+  if (max_w < 16) return y;
+  const ExampleStyle st = exampleStyle(example_level);
+  // 时钟在右上角。整张卡下移，单词、红线和下面的内容都按整卡宽度居中。
   const int16_t top = y + 10 + (avoid_clock ? kClockDrop : 0);
   PickedWordFont pf = pickWordFont(e.word, max_w);
-  g_cn_font.setFont(pf.font);
-  g_cn_font.setColor(GxEPD_BLACK);
-  const int16_t tw = (int16_t)g_cn_font.textWidth(e.word);
-  const int16_t tx = x + (w - tw) / 2;
   const int16_t baseline = top + pf.ascent;
-  g_cn_font.drawText(tx, baseline, e.word);
+  if (draw) {
+    g_cn_font.setFont(pf.font);
+    g_cn_font.setColor(GxEPD_BLACK);
+    const int16_t tw = (int16_t)g_cn_font.textWidth(e.word);
+    const int16_t tx = x + (w - tw) / 2;
+    g_cn_font.drawText(tx, baseline, e.word);
+    if (tw > 0) gfx.fillRect(tx, baseline + 6, tw, 2, GxEPD_RED);
+  }
   g_cn_font.setFont(u8g2_font_wqy16_t_gb2312);
-  if (tw > 0) gfx.fillRect(tx, baseline + 6, tw, 2, GxEPD_RED);
 
   int16_t cy = baseline + 16;
   const int16_t inner_x = x + 8;
   const int16_t inner_w = w - 16;
   if (e.has_phonetic && e.phonetic[0]) {
-    // max_width 是放大前的宽度，放大后不超过卡片内宽。
-    int16_t max_src = inner_w * 4 / 5;
-    if (max_src < 8) max_src = 8;
-    int16_t pw = 0;
-    drawPhoneticLine(0, 0, max_src, e.phonetic, false, &pw, true);
-    if (pw > inner_w) pw = inner_w;
-    const int16_t px = x + (w - pw) / 2;
-    if (cy + 20 <= card_bottom) {
+    if (draw && cy + 20 <= bottom) {
+      // max_width 是放大前的宽度，放大后不超过卡片内宽。
+      int16_t max_src = inner_w * 4 / 5;
+      if (max_src < 8) max_src = 8;
+      int16_t pw = 0;
+      drawPhoneticLine(0, 0, max_src, e.phonetic, false, &pw, true);
+      if (pw > inner_w) pw = inner_w;
+      const int16_t px = x + (w - pw) / 2;
       drawPhoneticLine(px, cy + 20, max_src, e.phonetic, true, nullptr, true);
     }
     cy += 24;
   }
   if (e.has_meaning && e.meaning[0]) {
-    drawZhCentered(inner_x, cy + 20, inner_w, e.meaning, 1, true, card_bottom, true);
+    if (draw) {
+      drawZhCentered(inner_x, cy + 20, inner_w, e.meaning, 1, true, bottom, true, true);
+    }
     cy += 24;
   }
+  int16_t tail = cy;
   if (e.has_example) {
     if (e.example_en[0]) {
       if (!avoid_clock) cy += 4;
-      cy += drawEnCard(gfx, e.example_en, e.word, inner_x, cy, inner_w, card_bottom);
+      cy += drawEnCard(gfx, e.example_en, e.word, inner_x, cy, inner_w, bottom,
+                       st.en_size, st.en_line, st.en_glyph, draw);
+      tail = cy;
     }
     if (e.example_zh[0]) {
-      drawZhCentered(inner_x, cy + 20, inner_w, e.example_zh, 2, true, card_bottom, true);
+      const int16_t base = cy + st.zh_base;
+      const int16_t zh_h = drawZhCentered(inner_x, base, inner_w, e.example_zh, 2,
+                                          true, bottom, st.zh_enlarge, draw);
+      const int zh_lines = st.zh_step > 0 ? (int)(zh_h / st.zh_step) : 0;
+      if (zh_lines > 0) tail = base + (zh_lines - 1) * st.zh_step;
     }
   }
   g_cn_font.setFont(u8g2_font_wqy16_t_gb2312);
+  g_cn_font.setColor(GxEPD_BLACK);
+  return tail + kCardContentPad;
+}
+
+static int16_t measureWordCard(Adafruit_GFX& gfx, const WordEntry& e,
+                               int16_t w, bool avoid_clock, uint8_t level) {
+  return layoutWordCard(gfx, e, 0, 0, w, avoid_clock, 32767, level, false);
+}
+
+// 两张上下词卡分高度。need[i][0] 是大号高度，need[i][1] 是小号高度。
+// 先按大号塞进词区；塞不下就只把当前更高、且还是大号的那张降到小号。
+// 规则与 tests/word_card_budget_verify.py 一致。
+static void budgetStackedCards(int16_t module_h, const int16_t need[2][2],
+                               int16_t out_h[2], uint8_t out_level[2]) {
+  uint8_t level[2] = {0, 0};
+  int16_t hs[2] = {0, 0};
+  for (int step = 0; step < 3; ++step) {
+    hs[0] = need[0][level[0]];
+    hs[1] = need[1][level[1]];
+    if (hs[0] < 0) hs[0] = 0;
+    if (hs[1] < 0) hs[1] = 0;
+    if ((int32_t)hs[0] + hs[1] <= module_h) break;
+    int pick = -1;
+    if (level[0] < 1 && level[1] < 1) pick = (hs[0] >= hs[1]) ? 0 : 1;
+    else if (level[0] < 1) pick = 0;
+    else if (level[1] < 1) pick = 1;
+    else break;
+    level[pick] = 1;
+  }
+  out_level[0] = level[0];
+  out_level[1] = level[1];
+  const int32_t total = (int32_t)hs[0] + hs[1];
+  if (total <= module_h) {
+    const int16_t extra = (int16_t)(module_h - total);
+    out_h[0] = (int16_t)(hs[0] + extra / 2);
+    out_h[1] = (int16_t)(module_h - out_h[0]);
+  } else {
+    int16_t ch0 = (total > 0) ? (int16_t)((int32_t)module_h * hs[0] / total)
+                              : (int16_t)(module_h / 2);
+    if (ch0 < 1) ch0 = 1;
+    if (ch0 > module_h - 1) ch0 = (int16_t)(module_h - 1);
+    out_h[0] = ch0;
+    out_h[1] = (int16_t)(module_h - ch0);
+  }
 }
 
 static void drawCardSeam(Adafruit_GFX& gfx, int16_t x, int16_t y, int16_t w, int16_t h,
-                          bool side) {
+                          bool side, int16_t split_y) {
   if (side) {
     const int16_t sx = x + w / 2;
     const int16_t sy = y + h / 2 - 60;
     gfx.drawFastVLine(sx, sy, 120, GxEPD_BLACK);
-  } else {
-    const int16_t sy = y + h / 2;
+  } else if (split_y > y && split_y < y + h) {
     const int16_t sx = x + (w - 200) / 2;
-    gfx.fillRect(sx, sy, 200, 1, GxEPD_BLACK);
+    gfx.fillRect(sx, split_y, 200, 1, GxEPD_BLACK);
   }
 }
 
@@ -1015,20 +1094,40 @@ void drawWordModule(Adafruit_GFX& gfx, const WordModuleData& data,
   }
   const bool side = side_by_side;
   const int slots = (data.count >= 2) ? 2 : 1;
-  for (int i = 0; i < slots && i < data.count && i < kMaxWordItems; ++i) {
-    int16_t cx = x, cy = y, cw = w, ch = h;
-    if (side) {
-      cw = w / 2;
-      cx = x + i * cw;
-    } else {
-      ch = h / 2;
-      cy = y + i * ch;
+  // 横屏两张卡上下叠放：按内容分高度，放不下才缩小例句。
+  if (!side && slots == 2) {
+    int16_t need[2][2];
+    for (int i = 0; i < 2; ++i) {
+      const bool avoid = (i == 0);
+      for (uint8_t lv = 0; lv < 2; ++lv) {
+        need[i][lv] = measureWordCard(gfx, data.items[i], w, avoid, lv);
+      }
     }
-    // 横屏时钟在上面那张，竖屏在右边那张。只有一张时就是它。
-    const bool avoid = side ? (i == slots - 1) : (i == 0);
-    drawWordCard(gfx, data.items[i], cx, cy, cw, ch, avoid);
+    int16_t hs[2];
+    uint8_t lvs[2];
+    budgetStackedCards(h, need, hs, lvs);
+    int16_t cy = y;
+    for (int i = 0; i < 2; ++i) {
+      layoutWordCard(gfx, data.items[i], x, cy, w, i == 0, cy + hs[i], lvs[i], true);
+      cy += hs[i];
+    }
+    drawCardSeam(gfx, x, y, w, h, false, y + hs[0]);
+  } else {
+    // 竖屏左右并排，或只有一张卡：各用自己的整段高度，超出才缩小这一张的例句。
+    for (int i = 0; i < slots && i < data.count && i < kMaxWordItems; ++i) {
+      int16_t cx = x, cy = y, cw = w, ch = h;
+      bool avoid = true;
+      if (side && slots == 2) {
+        cw = w / 2;
+        cx = x + i * cw;
+        avoid = (i == slots - 1);
+      }
+      const int16_t large_h = measureWordCard(gfx, data.items[i], cw, avoid, 0);
+      const uint8_t lv = (large_h > ch) ? 1 : 0;
+      layoutWordCard(gfx, data.items[i], cx, cy, cw, avoid, cy + ch, lv, true);
+    }
+    if (side && slots == 2) drawCardSeam(gfx, x, y, w, h, true, 0);
   }
-  if (data.count >= 2) drawCardSeam(gfx, x, y, w, h, side);
   g_cn_font.setFont(u8g2_font_wqy16_t_gb2312);
   g_cn_font.setColor(GxEPD_BLACK);
   gfx.setTextSize(1);

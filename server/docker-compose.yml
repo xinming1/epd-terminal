@@ -1,11 +1,12 @@
 # 墨水屏信息终端 · 服务端部署（NAS / Linux）
+# 镜像标签取自仓库根目录 CHANGELOG.md 的当前版本（x.y.z）。
 # 本机：docker compose build && docker compose push
 # NAS：docker compose pull && docker compose up -d
 # 数据不要往容器目录里拷。服务起来后，打开管理后台「设置 → 导入本机数据包」上传 epd-data.zip。
 
 services:
   epd-server:
-    image: xinming1234/epd-server:latest
+    image: xinming1234/epd-server:0.1.0
     build:
       context: .
       dockerfile: Dockerfile

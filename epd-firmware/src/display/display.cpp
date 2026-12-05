@@ -3,6 +3,33 @@
 // ============================================================
 #include "display.h"
 #include "refresh_queue_impl.h"
+#include "../diag/diag_log.h"
+
+#include <SPI.h>
+#include "driver/gpio.h"
+
+// 深睡期间锁住的电平。DC 是 GPIO2，唤醒时被采样，必须为高才能正常启动。
+static void driveSleepPins() {
+  pinMode(EPD_CS, OUTPUT);
+  digitalWrite(EPD_CS, HIGH);
+  pinMode(EPD_DC, OUTPUT);
+  digitalWrite(EPD_DC, HIGH);
+  pinMode(EPD_CLK, OUTPUT);
+  digitalWrite(EPD_CLK, LOW);
+  pinMode(EPD_MOSI, OUTPUT);
+  digitalWrite(EPD_MOSI, LOW);
+  // RST 保持高，让 0x07 深度睡眠继续有效。拉低等于硬件复位，会把放电状态打断。
+  pinMode(EPD_RST, OUTPUT);
+  digitalWrite(EPD_RST, HIGH);
+}
+
+static const gpio_num_t kSleepHoldPins[] = {
+  (gpio_num_t)EPD_CS,
+  (gpio_num_t)EPD_DC,
+  (gpio_num_t)EPD_CLK,
+  (gpio_num_t)EPD_MOSI,
+  (gpio_num_t)EPD_RST,
+};
 
 // 说明：BUSY 超时由 GxEPD2 库内部处理（GxEPD2_750c_Z08 构造函数硬编码
 // busy_timeout=20s，_waitWhileBusy 超时后置内部标志）。本模块的职责是：
@@ -23,9 +50,10 @@ Display::Display()
 
 Display epd_display;
 
-bool Display::init() {
+bool Display::init(bool clear_screen) {
   // 最简 init 形式：默认 SPI + 默认参数（设计文档 §10.3-E）
-  display_.init(115200);
+  // clear_screen=false → GxEPD2 initial=false，不把面板刷白。
+  display_.init(115200, clear_screen, 10, false);
   display_.setFullWindow();
   display_.setRotation(0);
   // 注册 BUSY 等待回调，用于自检超时（SDS §8.4）
@@ -68,6 +96,7 @@ bool Display::doPartialRefresh(int16_t x, int16_t y, int16_t w, int16_t h) {
   uint8_t* nb = new_canvas.getBuffer();
   if (ob == nullptr || nb == nullptr) {
     Serial.println("[display] 局刷画布分配失败");
+    epd::diagNote(epd::LogLevel::Error, "display", "partial canvas alloc failed");
     return false;
   }
   old_canvas.fillScreen(0);
@@ -87,6 +116,7 @@ bool Display::doPartialRefresh(int16_t x, int16_t y, int16_t w, int16_t h) {
     // 局刷耗时异常（波形不对）：已对面板施加了错误驱动，必须停用局刷并全刷修复
     kw_partial_failed_ = true;
     Serial.println("[display] 局刷耗时异常，停用局刷并全刷修复");
+    epd::diagNote(epd::LogLevel::Warn, "display", "partial disabled");
     return fullRefresh();
   }
   if (busy_timeout_) return false;
@@ -126,6 +156,7 @@ bool Display::fullRefresh() {
   state_ = DisplayState::Error;
   queue_.setErrorState(true);
   Serial.println("[display] 全刷二次失败，进入显示异常状态");
+  epd::diagNote(epd::LogLevel::Error, "display", "full refresh failed");
   return false;
 }
 
@@ -174,4 +205,32 @@ bool Display::pollQueue() {
     // 显示异常：请求保留在队列中（未出队），等待恢复后重试
   }
   return ok;
+}
+
+void Display::prepareForDeepSleep() {
+  // 回到全刷模式后断电、0x07 深度睡眠。RST 保持高，不在睡眠期间按住复位。
+  display_.epd2.shutdownForSleep();
+  delay(20);
+  SPI.end();
+  driveSleepPins();
+  for (gpio_num_t pin : kSleepHoldPins) {
+    const esp_err_t err = gpio_hold_en(pin);
+    if (err != ESP_OK) {
+      Serial.printf("[epd] gpio_hold_en(%d) 失败 %d\n", (int)pin, (int)err);
+      epd::diagNotef(epd::LogLevel::Error, "epd", "hold gpio %d err %d", (int)pin, (int)err);
+    }
+  }
+  // ESP32-C3 必须两者都开，睡眠期间数字脚才会保持。
+  gpio_deep_sleep_hold_en();
+  Serial.println("[epd] 引脚已锁定：CS=1 DC=1 RST=1 CLK=0 MOSI=0（RST 高=保持深睡）");
+  Serial.flush();
+}
+
+void Display::releaseAfterSleep() {
+  // 锁定还在时，先把输出寄存器写成睡眠电平，再解锁，管脚不会先掉成默认输入。
+  driveSleepPins();
+  for (gpio_num_t pin : kSleepHoldPins) {
+    gpio_hold_dis(pin);
+  }
+  gpio_deep_sleep_hold_dis();
 }
