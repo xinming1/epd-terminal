@@ -22,7 +22,7 @@ func newTestStore(t *testing.T) *Store {
 func TestTablesExist(t *testing.T) {
 	s := newTestStore(t)
 	expected := []string{"devices", "words", "word_daily", "review_progress", "word_done",
-		"layouts", "images", "settings", "heartbeats", "firmware", "memos", "device_ota", "device_logs"}
+		"layouts", "images", "settings", "heartbeats", "firmware", "memos", "device_ota", "device_logs", "quotes"}
 
 	for _, tbl := range expected {
 		var name string
@@ -68,6 +68,7 @@ func TestTablesExist(t *testing.T) {
 	checkColumns("heartbeats", []string{"device_id", "ts", "rssi", "battery", "ip"})
 	checkColumns("firmware", []string{"version", "path", "size", "sha256", "forced", "status", "created_at"})
 	checkColumns("memos", []string{"id", "device_id", "text", "created_at", "updated_at"})
+	checkColumns("quotes", []string{"id", "text", "source", "author", "fetched_on", "hidden", "created_at"})
 	checkColumns("device_ota", []string{"device_id", "running_sha256", "target_version", "stage", "error", "updated_at"})
 	checkColumns("device_logs", []string{"id", "device_id", "boot_nonce", "seq", "boot_id", "level", "tag", "message", "uptime_ms", "epoch", "received_at"})
 }

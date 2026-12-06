@@ -54,6 +54,18 @@ CREATE TABLE IF NOT EXISTS word_done (
   PRIMARY KEY (date, word_id)
 );
 `},
+	{version: 5, name: "quotes", sql: `
+CREATE TABLE IF NOT EXISTS quotes (
+  id          TEXT PRIMARY KEY,
+  text        TEXT NOT NULL,
+  source      TEXT NOT NULL DEFAULT '',
+  author      TEXT NOT NULL DEFAULT '',
+  fetched_on  TEXT NOT NULL,
+  hidden      INTEGER NOT NULL DEFAULT 0,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_quotes_fetched ON quotes (fetched_on);
+`},
 }
 
 // migrate 创建 schema_version 表并顺序执行未应用的迁移，保证幂等。

@@ -395,9 +395,35 @@
           <p class="hint">各模块独立刷新频率由布局中模块的 refresh 字段控制（布局画布内设置）。</p>
         </div>
 
+        <div class="panel" style="grid-column: 1 / -1;">
+          <h3>每日一句</h3>
+          <p class="sub">来自一言。每天自动取一句。不合适可以不展示，也可以改选历史句子，或设为默认后每天都显示这一句。设为默认后，新句子仍会保存，只是不出现在屏幕上。</p>
+          <p class="hint" v-if="quoteCurrent">屏幕当前：{{ quoteCurrent.text }}<span v-if="quoteCurrent.source"> — {{ quoteCurrent.source }}</span><span v-if="quoteCurrent.author"> {{ quoteCurrent.author }}</span></p>
+          <p class="hint" v-else>还没有可展示的句子，底栏会显示下面的手写备忘。</p>
+          <div class="memo-list">
+            <div class="memo-item" v-for="q in quotes" :key="q.id">
+              <span class="txt">
+                <span v-if="q.id===quoteMeta.display_id" class="version-badge">屏幕</span>
+                <span v-if="q.id===quoteMeta.pin_id" class="version-badge">默认</span>
+                <span v-if="q.hidden" class="hint">已隐藏</span>
+                {{ q.text }}
+                <span class="hint" v-if="q.source || q.author">{{ q.source }} {{ q.author }} · {{ q.fetched_on }}</span>
+                <a :href="q.url" target="_blank" rel="noopener">原文</a>
+              </span>
+              <button class="btn sm" v-if="!q.hidden && q.id!==quoteMeta.pin_id" :disabled="quoteBusy || !!quoteMeta.pin_id" @click="showQuote(q)">展示</button>
+              <button class="btn sm" v-if="!q.hidden && q.id!==quoteMeta.pin_id" :disabled="quoteBusy" @click="pinQuote(q, true)">设为默认</button>
+              <button class="btn sm" v-if="q.id===quoteMeta.pin_id" :disabled="quoteBusy" @click="pinQuote(q, false)">取消默认</button>
+              <button class="btn sm danger" v-if="!q.hidden" :disabled="quoteBusy" @click="hideQuote(q, true)">不展示</button>
+              <button class="btn sm" v-else :disabled="quoteBusy" @click="hideQuote(q, false)">恢复</button>
+            </div>
+            <div v-if="!quotes.length" class="hint" style="margin-top:10px;">还没有句子。打开本页或设备心跳后会取今天的一句。</div>
+          </div>
+          <p class="hint" style="margin-top:10px;">句子来自 <a :href="quoteMeta.hitokoto_home" target="_blank" rel="noopener">一言</a>，接口说明见 <a :href="quoteMeta.hitokoto_docs" target="_blank" rel="noopener">一言开发者中心</a>。</p>
+        </div>
+
         <div class="panel">
           <h3>底栏一句话</h3>
-          <p class="sub">显示在底栏左侧，设备上不写「备忘」。多条会按序号拼成一段。</p>
+          <p class="sub">没有可展示的每日一句时，这些话才会出现在底栏左侧。多条会按序号拼成一段。</p>
           <div class="row">
             <input type="text" v-model="newMemo" placeholder="例如：周五前把快递取了" style="flex:1;" @keyup.enter="addMemo" />
             <button class="btn primary" @click="addMemo">添加</button>
@@ -1208,6 +1234,14 @@ createApp({
     const wordHoursText = ref('0,14');
     const newMemo = ref('');
     const memos = ref([]);
+    const quotes = ref([]);
+    const quoteBusy = ref(false);
+    const quoteMeta = reactive({
+      pin_id: '', show_id: '', display_id: '',
+      hitokoto_home: 'https://hitokoto.cn',
+      hitokoto_docs: 'https://developer.hitokoto.cn/sentence/',
+    });
+    const quoteCurrent = computed(() => quotes.value.find(q => q.id === quoteMeta.display_id) || null);
     const bundleFile = ref(null);
     const bundleFileName = ref('');
     const bundleBusy = ref(false);
@@ -1275,7 +1309,7 @@ createApp({
 
     async function bootstrap() {
       try {
-        await Promise.all([loadLayout(), loadSettings(), loadMemos(), loadDevices(), loadWordCount()]);
+        await Promise.all([loadLayout(), loadSettings(), loadMemos(), loadQuotes(), loadDevices(), loadWordCount()]);
         conn.value = 'ok'; connText.value = '已连接';
       } catch (e) {
         conn.value = 'err'; connText.value = '连接失败：' + e.message;
@@ -1670,6 +1704,45 @@ createApp({
       cityMsg.value = '';
       toastShow('已选择城市：' + name + '，请点击保存设置');
     }
+    async function loadQuotes() {
+      const data = await api('GET', '/api/v1/admin/quote');
+      const d = data.data || {};
+      quotes.value = d.quotes || [];
+      quoteMeta.pin_id = d.pin_id || '';
+      quoteMeta.show_id = d.show_id || '';
+      quoteMeta.display_id = d.display_id || '';
+      if (d.hitokoto_home) quoteMeta.hitokoto_home = d.hitokoto_home;
+      if (d.hitokoto_docs) quoteMeta.hitokoto_docs = d.hitokoto_docs;
+    }
+    async function showQuote(q) {
+      if (quoteMeta.pin_id) return;
+      quoteBusy.value = true;
+      try {
+        const data = await api('POST', '/api/v1/admin/quote/' + encodeURIComponent(q.id) + '/show', {});
+        await loadQuotes();
+        if (data.data && data.data.applied === false) toastShow('已有默认句，屏幕仍显示默认句');
+        else toastShow('已改为展示这句，直到明天的新句子');
+      } catch (e) { toastShow(e.message, 'err'); }
+      finally { quoteBusy.value = false; }
+    }
+    async function pinQuote(q, pinned) {
+      quoteBusy.value = true;
+      try {
+        await api('POST', '/api/v1/admin/quote/' + encodeURIComponent(q.id) + '/pin', { pinned: pinned });
+        await loadQuotes();
+        toastShow(pinned ? '已设为默认，之后每天都显示这句' : '已取消默认');
+      } catch (e) { toastShow(e.message, 'err'); }
+      finally { quoteBusy.value = false; }
+    }
+    async function hideQuote(q, hidden) {
+      quoteBusy.value = true;
+      try {
+        await api('POST', '/api/v1/admin/quote/' + encodeURIComponent(q.id) + '/hidden', { hidden: hidden });
+        await loadQuotes();
+        toastShow(hidden ? '已不展示这句' : '已恢复，需要点「展示」或「设为默认」才会出现在屏幕上');
+      } catch (e) { toastShow(e.message, 'err'); }
+      finally { quoteBusy.value = false; }
+    }
     async function loadMemos() {
       const data = await api('GET', '/api/v1/admin/memo');
       memos.value = (data.data && data.data.memos) || [];
@@ -1964,6 +2037,7 @@ createApp({
       choosePreset, presetBlockStyle, uploadImage, onFileChosen, thumbStyle,
       rotateItem, flipItem, deleteItem,
       settings, refreshPlan, wordHoursText, newMemo, memos, devices,
+      quotes, quoteMeta, quoteBusy, quoteCurrent, showQuote, pinQuote, hideQuote,
       saveSettings, addMemo, deleteMemo, refreshDevice, deleteDevice,
       cityKeyword, cityResults, searchCity, pickCity, cityBlur, cityMsg, cityReady,
       wordCount, wordBusy, wordMsg, wordFileInput, importCet4, onWordFile,

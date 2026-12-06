@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -20,6 +21,7 @@ type StateBuilder struct {
 	Word     *aggregator.WordProvider
 	Review   *aggregator.ReviewScheduler
 	Calendar *aggregator.LunarCalendar
+	Quotes   *aggregator.QuoteClient
 
 	now func() time.Time // 可注入时钟
 }
@@ -109,6 +111,9 @@ func (b *StateBuilder) BuildState(deviceID string) (*State, error) {
 // BuildStatePreview 组装 state，可用草稿布局/朝向覆盖。deviceID 为空时不查设备
 // （用于未选设备的全局预览，version 为 0，朝向取 opts.Orientation，缺省横屏）。
 func (b *StateBuilder) BuildStatePreview(deviceID string, opts PreviewOptions) (*State, error) {
+	// 在读出版本号之前确保今日一句。句子换了才抬版本，这样后面读到的 version 已经包含这次变更。
+	b.ensureDailyQuote()
+
 	var dev *store.Device
 	if deviceID != "" {
 		d, err := b.Store.GetDevice(deviceID)
@@ -198,26 +203,9 @@ func (b *StateBuilder) buildModules(deviceID string, orientation layout.Orientat
 		case "word":
 			b.fillWordData(m, localNow, learn)
 		case "memo":
-			// 底栏左侧一句话。没有备忘时仍保留矩形，方便右侧复习词留在屏上。
+			// 底栏左侧一句话。有可展示的每日一句时只放这一句；否则退回备忘列表。
 			m.Visible = true
-			text := ""
-			if memos, err := b.Store.ListMemos(deviceID); err == nil {
-				lines := make([]string, 0, len(memos))
-				for _, memo := range memos {
-					if t := strings.TrimSpace(memo.Text); t != "" {
-						lines = append(lines, t)
-					}
-				}
-				if len(lines) == 1 {
-					text = lines[0]
-				} else if len(lines) > 1 {
-					for idx, line := range lines {
-						lines[idx] = fmt.Sprintf("%d. %s", idx+1, line)
-					}
-					text = strings.Join(lines, "\n")
-				}
-			}
-			m.Data = map[string]interface{}{"text": text}
+			m.Data = map[string]interface{}{"text": b.footerText(deviceID)}
 		case "image":
 			// 拼合图片并填充下载信息（T07 渲染接线）
 			if len(m.Items) > 0 && m.Preset != "" {
@@ -236,6 +224,60 @@ func (b *StateBuilder) buildModules(deviceID string, orientation layout.Orientat
 		}
 	}
 	return modules
+}
+
+// ensureDailyQuote 当天还没有句子时向一言拉一次。
+// 屏幕上的句子因此换成另一句时，给所有设备抬版本。上游失败只记日志。
+func (b *StateBuilder) ensureDailyQuote() {
+	if b == nil || b.Quotes == nil || b.Store == nil {
+		return
+	}
+	changed, err := b.Quotes.EnsureToday(b.Store, b.Store.LocalDate(b.now()))
+	if err != nil {
+		slog.Warn("quote_fetch_failed", "error", err.Error())
+	}
+	if !changed {
+		return
+	}
+	devices, err := b.Store.ListDevices()
+	if err != nil {
+		slog.Warn("quote_bump_failed", "error", err.Error())
+		return
+	}
+	for _, d := range devices {
+		if _, err := b.Store.BumpVersion(d.ID); err != nil {
+			slog.Warn("quote_bump_failed", "device_id", d.ID, "error", err.Error())
+		}
+	}
+}
+
+// footerText 底栏左侧文本。有可展示的每日一句时只用这一句，否则按备忘序号拼接。
+func (b *StateBuilder) footerText(deviceID string) string {
+	if q, err := b.Store.DisplayQuote(); err == nil {
+		if t := strings.TrimSpace(q.Text); t != "" {
+			return t
+		}
+	}
+	memos, err := b.Store.ListMemos(deviceID)
+	if err != nil {
+		return ""
+	}
+	lines := make([]string, 0, len(memos))
+	for _, memo := range memos {
+		if t := strings.TrimSpace(memo.Text); t != "" {
+			lines = append(lines, t)
+		}
+	}
+	if len(lines) == 1 {
+		return lines[0]
+	}
+	if len(lines) > 1 {
+		for idx, line := range lines {
+			lines[idx] = fmt.Sprintf("%d. %s", idx+1, line)
+		}
+		return strings.Join(lines, "\n")
+	}
+	return ""
 }
 
 // normalizeModuleIDs 保证每种类型（time/word/memo/image）的第一个模块 id 等于类型名。

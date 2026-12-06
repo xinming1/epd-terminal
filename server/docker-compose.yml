@@ -6,7 +6,7 @@
 
 services:
   epd-server:
-    image: xinming1234/epd-server:0.1.0
+    image: xinming1234/epd-server:0.2.0
     build:
       context: .
       dockerfile: Dockerfile

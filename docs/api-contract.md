@@ -109,6 +109,10 @@
 | A12 | PUT | `/api/v1/admin/device/:id` | Basic(写) | 设备别名/朝向 | 40100/40400 |
 | A13 | DELETE | `/api/v1/admin/device/:id` | Basic(写) | 删除设备 = 吊销 token | 40100/40400 |
 | A14 | PUT | `/api/v1/admin/device/:id/refresh` | Basic(写) | 手动触发刷新（bumpVersion） | 40100/40400 |
+| A15 | GET | `/api/v1/admin/quote` | Basic(读) | 每日一句列表。先确保今天已向一言拉过一句，再返回历史、`pin_id`、`show_id`、`display_id` | 40100 |
+| A16 | POST | `/api/v1/admin/quote/:id/hidden` | Basic(写) | 隐藏或恢复一句。body `{ "hidden": true/false }`。隐藏当前屏幕句时改显示上一条未隐藏的，并 bumpVersion | 40100/40400 |
+| A17 | POST | `/api/v1/admin/quote/:id/show` | Basic(写) | 临时展示一句，直到下一次成功拉到新的一天。已有默认句时不改屏幕 | 40100/40001/40400 |
+| A18 | POST | `/api/v1/admin/quote/:id/pin` | Basic(写) | 设为或取消默认。body `{ "pinned": true/false }`。默认句每天都上屏，新句子仍入库 | 40100/40001/40400 |
 
 ### 3.3 Firmware 接口（5 个：3 admin + 2 device）
 
@@ -297,9 +301,11 @@
   "visible": true,
   "auto_hide_if_empty": true,             // bool，无内容时服务端自动隐藏
   "refresh": { "mode": "partial", "interval_sec": 0, "trigger": "event" },
-  "data": { "text": "记得给爸妈打电话" }    // string，备忘文本
+  "data": { "text": "记得给爸妈打电话" }    // string，底栏左侧文本
 }
 ```
+
+> 有可展示的每日一句时，`data.text` 只放这一句（来自 [一言](https://hitokoto.cn)，见仓库 README「每日一句」）。没有可展示句子时，才把备忘按序号拼进 `data.text`。
 
 ### 5.5 image 模块
 

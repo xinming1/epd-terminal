@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"esp-epd-server/internal/aggregator"
 	"esp-epd-server/internal/config"
 	"esp-epd-server/internal/store"
 )
@@ -14,6 +15,8 @@ import (
 type Server struct {
 	Store  *store.Store
 	Config *config.Config
+	// Quotes 每日一句。测试里留空，避免访问一言。
+	Quotes *aggregator.QuoteClient
 
 	// 单例 StateBuilder（懒初始化）：保证天气内存缓存跨请求生效。
 	// 天气相关设置变更时调用 resetStateBuilder 重建。

@@ -48,6 +48,7 @@ func (s *Server) stateHandler(c *gin.Context) {
 func (s *Server) versionHandler(c *gin.Context) {
 	deviceID := DeviceID(c)
 	builder := s.stateBuilder()
+	builder.ensureDailyQuote()
 
 	version, err := builder.BuildVersion(deviceID)
 	if err != nil {
@@ -101,6 +102,9 @@ func (s *Server) heartbeatHandler(c *gin.Context) {
 		}
 	}
 
+	// 先确保今日一句，再读 version。固件靠这次心跳里的版本号决定要不要拉完整画面。
+	s.stateBuilder().ensureDailyQuote()
+
 	// 读设备 version
 	dev, err := s.Store.GetDevice(deviceID)
 	if err != nil {
@@ -139,7 +143,9 @@ func (s *Server) stateBuilder() *StateBuilder {
 	s.builderMu.Lock()
 	defer s.builderMu.Unlock()
 	if s.builder == nil {
-		s.builder = NewStateBuilder(s.Store)
+		b := NewStateBuilder(s.Store)
+		b.Quotes = s.Quotes
+		s.builder = b
 	}
 	return s.builder
 }

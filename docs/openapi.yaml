@@ -241,6 +241,109 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  # ============ Admin: quote（每日一句，来自一言 https://hitokoto.cn ） ============
+  /api/v1/admin/quote:
+    get:
+      tags: [admin]
+      summary: 每日一句列表（先确保今天已向一言拉取）
+      description: |
+        句子来自一言（https://hitokoto.cn ），语句接口说明见
+        https://developer.hitokoto.cn/sentence/ 。
+        返回 quotes、pin_id（默认句）、show_id（临时展示）、display_id（当前屏幕）。
+      security: [{ basicAuth: [] }]
+      responses:
+        '200':
+          description: 列表
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/admin/quote/{id}/hidden:
+    post:
+      tags: [admin]
+      summary: 隐藏或恢复一句
+      security: [{ basicAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                hidden: { type: boolean }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/admin/quote/{id}/show:
+    post:
+      tags: [admin]
+      summary: 临时展示历史中的一句
+      description: 已有未隐藏的默认句时不改变屏幕。否则显示到下一次成功拉到新的一天。
+      security: [{ basicAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: 成功。data.applied 为 false 表示因默认句而未改屏幕
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/admin/quote/{id}/pin:
+    post:
+      tags: [admin]
+      summary: 设为或取消默认句
+      security: [{ basicAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pinned: { type: boolean }
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Envelope' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   # ============ Admin: image ============
   /api/v1/admin/image:
     get:

@@ -3,9 +3,11 @@ package api
 import (
 	"io/fs"
 	"net/http"
+	"os"
 
 	"github.com/gin-gonic/gin"
 
+	"esp-epd-server/internal/aggregator"
 	"esp-epd-server/internal/config"
 	"esp-epd-server/internal/observability"
 	"esp-epd-server/internal/store"
@@ -20,6 +22,10 @@ import (
 // 管理后台「读接口可开放、写必须鉴权」在 admin 分组内显式区分。
 func NewRouter(s *store.Store, cfg *config.Config) *gin.Engine {
 	srv := &Server{Store: s, Config: cfg}
+	// 集成测试通过该环境变量关掉外网拉取。生产不设置。
+	if os.Getenv("EPD_DISABLE_QUOTE_FETCH") != "1" {
+		srv.Quotes = aggregator.NewQuoteClient(nil)
+	}
 
 	r := gin.New()
 	r.Use(gin.Recovery())
@@ -51,9 +57,12 @@ func NewRouter(s *store.Store, cfg *config.Config) *gin.Engine {
 	adminWrite := admin.Group("")
 	adminWrite.Use(srv.BasicAuth())
 	{
-		adminWrite.PUT("/layout", srv.layoutPutHandler)                           // T10
-		adminWrite.POST("/memo", srv.memoPostHandler)                             // T10
-		adminWrite.DELETE("/memo/:id", srv.memoDeleteHandler)                     // T10
+		adminWrite.PUT("/layout", srv.layoutPutHandler)       // T10
+		adminWrite.POST("/memo", srv.memoPostHandler)         // T10
+		adminWrite.DELETE("/memo/:id", srv.memoDeleteHandler) // T10
+		adminWrite.POST("/quote/:id/hidden", srv.quoteHiddenHandler)
+		adminWrite.POST("/quote/:id/show", srv.quoteShowHandler)
+		adminWrite.POST("/quote/:id/pin", srv.quotePinHandler)
 		adminWrite.POST("/image", srv.imageUploadHandler)                         // T10
 		adminWrite.DELETE("/image/:id", srv.imageDeleteHandler)                   // T10
 		adminWrite.PUT("/settings", srv.settingsPutHandler)                       // T10
@@ -76,8 +85,9 @@ func NewRouter(s *store.Store, cfg *config.Config) *gin.Engine {
 		adminRead.Use(srv.BasicAuth())
 	}
 	{
-		adminRead.GET("/layout", srv.layoutGetHandler)               // T10
-		adminRead.GET("/memo", srv.memoListHandler)                  // T10
+		adminRead.GET("/layout", srv.layoutGetHandler) // T10
+		adminRead.GET("/memo", srv.memoListHandler)    // T10
+		adminRead.GET("/quote", srv.quoteListHandler)
 		adminRead.GET("/image", srv.imageListHandler)                // T10
 		adminRead.GET("/image/:id/file", srv.imageFileHandler)       // 原图读取（缩略图回填）
 		adminRead.GET("/settings", srv.settingsGetHandler)           // T10
